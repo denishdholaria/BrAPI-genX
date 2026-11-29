@@ -2464,9 +2464,13 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
                     )
             if assertion.get("filtered_job_type_integrity"):
                 original = ctx.get("live_body")
+                if not isinstance(original, dict):
+                    return results.report(
+                        probe["id"], probe["title"], "FAIL",
+                        "type-only Job filter: original submitted Job unavailable"
+                    )
                 required = (ctx.get("live_job"), original.get("jobType"),
-                            original.get("idempotencyKey")) if isinstance(
-                                original, dict) else None
+                            original.get("idempotencyKey"))
                 problem = filtered_job_collection_problem(
                     server, token, status, payload, job_type="germplasm_search",
                     required_job=required)
