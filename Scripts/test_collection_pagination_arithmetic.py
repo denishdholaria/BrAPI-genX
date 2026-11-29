@@ -120,7 +120,8 @@ class CollectionPaginationArithmeticTests(unittest.TestCase):
                 value = first_page([
                     {"jobDbId": "TYPE_EXPIRED", "jobType": "germplasm_search",
                      "status": "EXPIRED", "result": None},
-                    {"jobDbId": "TYPE_COMPLETED", "jobType": "germplasm_search",
+                    {"jobDbId": "JOB_PAGE", "jobType": job_body["jobType"],
+                     "idempotencyKey": job_body["idempotencyKey"],
                      "status": "COMPLETED", "result": {"value": 5}}])
                 if modify:
                     value = modify("type_only_jobs", value)
@@ -870,7 +871,7 @@ class CollectionPaginationArithmeticTests(unittest.TestCase):
             return payload
         self.assertEqual(0, self.exercise(modify=change)[0])
 
-    def test_type_only_filter_empty_pages_valid(self):
+    def test_type_only_filter_cannot_hide_created_job_in_empty_list(self):
         for pages in (0, 1):
             with self.subTest(pages=pages):
                 def change(kind, payload):
@@ -879,7 +880,77 @@ class CollectionPaginationArithmeticTests(unittest.TestCase):
                         payload["metadata"]["pagination"].update(
                             totalCount=0, pageSize=2, totalPages=pages)
                     return payload
-                self.assertEqual(0, self.exercise(modify=change)[0])
+                self.assertEqual(1, self.exercise(modify=change)[0])
+
+    def test_type_only_filter_omitted_created_job_fails_with_valid_rows(self):
+        def change(kind, payload):
+            if kind == "type_only_jobs":
+                payload["result"]["data"][1].update(
+                    jobDbId="HISTORICAL_JOB", idempotencyKey="historical-key")
+            return payload
+        self.assertEqual(1, self.exercise(modify=change)[0])
+
+    def test_type_only_filter_created_identity_requires_original_key(self):
+        for wrong in ("other-key", None, False):
+            with self.subTest(wrong=wrong):
+                def change(kind, payload):
+                    if kind == "type_only_jobs":
+                        row = payload["result"]["data"][1]
+                        if wrong is None:
+                            row.pop("idempotencyKey")
+                        else:
+                            row["idempotencyKey"] = wrong
+                    return payload
+                self.assertEqual(1, self.exercise(modify=change)[0])
+
+    def test_type_only_filter_rejects_key_reuse_on_unrelated_identity(self):
+        def change(kind, payload):
+            if kind == "type_only_jobs":
+                accepted = payload["result"]["data"][1]
+                payload["result"]["data"][0]["idempotencyKey"] = (
+                    accepted["idempotencyKey"])
+                accepted["idempotencyKey"] = "unrelated-key"
+            return payload
+        self.assertEqual(1, self.exercise(modify=change)[0])
+
+    def test_type_only_filter_allows_created_job_to_transition_to_expired(self):
+        def change(kind, payload):
+            if kind == "type_only_jobs":
+                accepted = payload["result"]["data"][1]
+                accepted["status"] = "EXPIRED"
+                accepted["result"] = None
+            return payload
+        self.assertEqual(0, self.exercise(modify=change)[0])
+
+    def test_type_only_filter_rejects_created_job_expired_result(self):
+        def change(kind, payload):
+            if kind == "type_only_jobs":
+                accepted = payload["result"]["data"][1]
+                accepted["status"] = "EXPIRED"
+                accepted["result"] = {"hidden": True}
+            return payload
+        self.assertEqual(1, self.exercise(modify=change)[0])
+
+    def test_type_only_filter_finds_created_job_on_final_page(self):
+        failures, calls = self.type_only_multi_page(move_created_to_tail=True)
+        self.assertEqual(0, failures)
+        self.assertIn(
+            ("GET", "/jobs?jobType=germplasm_search&page=2&pageSize=2"),
+            calls)
+
+    def test_type_only_filter_rejects_wrong_key_on_final_created_job(self):
+        def change(pages):
+            pages[2][1]["result"]["data"][0]["idempotencyKey"] = "wrong-key"
+        self.assertEqual(1, self.type_only_multi_page(
+            change_tail=change, move_created_to_tail=True)[0])
+
+    def test_type_only_filter_rejects_missing_created_job_on_all_pages(self):
+        def change(payload):
+            payload["result"]["data"][1] = {
+                "jobDbId": "HISTORICAL_JOB",
+                "jobType": "germplasm_search", "status": "RUNNING"}
+        self.assertEqual(1, self.type_only_multi_page(
+            change_first=change)[0])
 
     def test_type_only_filter_invalid_optional_job_fields_rejected(self):
         for change_fields in (
@@ -894,12 +965,22 @@ class CollectionPaginationArithmeticTests(unittest.TestCase):
                     return payload
                 self.assertEqual(1, self.exercise(modify=change)[0])
 
-    def type_only_multi_page(self, change_tail=None, change_first=None):
-        """Three type-only pages with distinct valid lifecycle statuses."""
+    def type_only_multi_page(self, change_tail=None, change_first=None,
+                             move_created_to_tail=False):
+        """Three pages; optionally move the freshly accepted Job to the final page."""
         def first(kind, payload):
             if kind == "type_only_jobs":
                 payload["metadata"]["pagination"].update(
                     totalCount=5, pageSize=2, totalPages=3, currentPage=0)
+                if move_created_to_tail:
+                    # Capture the real randomly generated submission key.
+                    pages[2][1]["result"]["data"][0] = copy.deepcopy(
+                        payload["result"]["data"][1])
+                    payload["result"]["data"][1] = {
+                        "jobDbId": "HISTORICAL_TYPE",
+                        "jobType": "germplasm_search", "status": "RUNNING"}
+                    if change_tail:
+                        change_tail(pages)
                 if change_first:
                     change_first(payload)
             return payload
@@ -919,7 +1000,7 @@ class CollectionPaginationArithmeticTests(unittest.TestCase):
                 {"jobDbId": "TYPE_TAIL_EXPIRED", "jobType": "germplasm_search",
                  "status": "EXPIRED"}]),
         }
-        if change_tail:
+        if change_tail and not move_created_to_tail:
             change_tail(pages)
         return self.exercise(modify=first, type_only_pages=pages)
 
