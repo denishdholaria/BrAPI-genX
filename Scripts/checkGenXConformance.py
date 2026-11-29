@@ -1381,12 +1381,14 @@ NONEXPIRED_JOB_STATUS_FILTERS = (
 
 
 def filtered_job_collection_problem(server, token, status, payload,
-                                    job_type=None, status_filter=None):
+                                    job_type=None, status_filter=None,
+                                    required_job=None):
     """Audit all pages of an advertised Job collection with existing filters.
 
-    A Job-type-only read may legitimately mix lifecycle statuses. EXPIRED
-    results must nevertheless be absent/null on every filtered page. Empty
-    filtered results remain valid but do not prove record discoverability.
+    A type-only read may mix lifecycle statuses; EXPIRED results are still
+    withheld. When a captured submission is required, its immutable identity,
+    type and idempotency key must be discoverable exactly once across the
+    complete filtered pagination. Other filters still allow empty results.
     """
     size = 2  # Registered L-25 filtered reads explicitly use pageSize=2.
     if (job_type is None and status_filter is None
@@ -1396,6 +1398,13 @@ def filtered_job_collection_problem(server, token, status, payload,
             and (not isinstance(status_filter, str) or not status_filter)):
         return "filtered Job query missing or malformed"
     label = "Job-filtered collection"
+    if required_job is not None:
+        if (not isinstance(required_job, tuple) or len(required_job) != 3
+                or any(not isinstance(value, str) or not value
+                       for value in required_job)
+                or required_job[1] != job_type
+                or status_filter is not None):
+            return f"{label} accepted Job binding missing or inconsistent"
     if status != 200:
         return f"{label} GET failed"
     first = payload
@@ -1421,6 +1430,7 @@ def filtered_job_collection_problem(server, token, status, payload,
         filters.append("status=" + quote(status_filter, safe=""))
     prefix = "/jobs?" + "&".join(filters)
     seen = set()
+    found_created = False
     for index in range(max(pages, 1)):
         if index == 0:
             response_status, current = status, first
@@ -1459,9 +1469,22 @@ def filtered_job_collection_problem(server, token, status, payload,
                         and not isinstance(row["idempotencyKey"], str))):
                 return (f"{label} page {index} exposes an expired result, "
                         "wrong filter, malformed Job or duplicate identity")
+            if required_job is not None:
+                expected_id, expected_type, expected_key = required_job
+                if identity == expected_id:
+                    if (found_created or row.get("jobType") != expected_type
+                            or row.get("idempotencyKey") != expected_key):
+                        return (f"{label} accepted Job identity, type or "
+                                "idempotency key changed")
+                    found_created = True
+                elif row.get("idempotencyKey") == expected_key:
+                    return (f"{label} accepted Job key reused by "
+                            "a different filtered identity")
             seen.add(identity)
     if len(seen) != total:
         return f"{label} count not reconstructed across pages"
+    if required_job is not None and not found_created:
+        return f"{label} accepted Job missing from type-filtered collection"
     return None
 
 
@@ -2440,8 +2463,17 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
                         "combined Job filters: " + problem
                     )
             if assertion.get("filtered_job_type_integrity"):
+                original = ctx.get("live_body")
+                if not isinstance(original, dict):
+                    return results.report(
+                        probe["id"], probe["title"], "FAIL",
+                        "type-only Job filter: original submitted Job unavailable"
+                    )
+                required = (ctx.get("live_job"), original.get("jobType"),
+                            original.get("idempotencyKey"))
                 problem = filtered_job_collection_problem(
-                    server, token, status, payload, job_type="germplasm_search")
+                    server, token, status, payload, job_type="germplasm_search",
+                    required_job=required)
                 if problem:
                     return results.report(
                         probe["id"], probe["title"], "FAIL",

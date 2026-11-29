@@ -113,7 +113,9 @@ class CollectionEnvelopeTests(unittest.TestCase):
                 response = paged([
                     {"jobDbId": "JOB_TYPE_EXPIRED", "jobType": "germplasm_search",
                      "status": "EXPIRED", "result": None},
-                    {"jobDbId": "JOB_TYPE_RUNNING", "jobType": "germplasm_search",
+                    {"jobDbId": job_id,
+                     "jobType": submitted_job["jobType"],
+                     "idempotencyKey": submitted_job["idempotencyKey"],
                      "status": "RUNNING", "result": {"progress": "partial"}}])
                 return bad_status or 200, (
                     mutate("type_only_jobs", response) if mutate else response)
@@ -141,6 +143,30 @@ class CollectionEnvelopeTests(unittest.TestCase):
 
     def test_valid_collections_pass(self):
         self.assertEqual(0, self.exercise().failures)
+
+    def test_missing_created_job_only_in_type_filter_is_rejected(self):
+        def change(kind, payload):
+            if kind == "type_only_jobs":
+                payload["result"]["data"][1].update(
+                    jobDbId="HISTORICAL", idempotencyKey="historical-key")
+            return payload
+        self.assertEqual(1, self.exercise(change).failures)
+
+    def test_changed_created_key_only_in_type_filter_is_rejected(self):
+        def change(kind, payload):
+            if kind == "type_only_jobs":
+                payload["result"]["data"][1]["idempotencyKey"] = "different-key"
+            return payload
+        self.assertEqual(1, self.exercise(change).failures)
+
+    def test_type_filtered_empty_list_cannot_hide_known_created_job(self):
+        def change(kind, payload):
+            if kind == "type_only_jobs":
+                payload["result"]["data"] = []
+                payload["metadata"]["pagination"].update(
+                    totalCount=0, pageSize=2, totalPages=1)
+            return payload
+        self.assertEqual(1, self.exercise(change).failures)
 
     def test_created_job_missing_status_rejected(self):
         def change(kind, payload):

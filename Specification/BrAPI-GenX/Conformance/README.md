@@ -1676,3 +1676,25 @@ truncation, pagination inconsistencies and valid empty results.
 
 These checks do not create new Job schema or lifecycle policy.
 See [Mission 190 assessment](../../../docs/assessment/BRAPI-GENX-MISSION-190-NONEXPIRED-JOB-STATUS-FILTER-INTEGRITY.md).
+
+
+## Accepted Job discoverability in type-filtered collections (Mission 191)
+
+L-25 already binds the Job it submits to an accepted identifier,
+the original `jobType` and its `idempotencyKey` and independently
+verifies it in the unfiltered collection. The mandatory
+`GET /jobs?jobType=germplasm_search&page=0&pageSize=2` check now
+**also requires** the accepted Job to be present exactly once across
+all advertised type-filtered pages, with that same type and key.
+An empty filtered response or a list of only unrelated, schema-valid
+Jobs is no longer sufficient evidence for this readback.
+
+The filter preserves all existing checks for wrong types,
+expired-result disclosure, malformed Job fields, duplicate IDs and
+incomplete pagination. The accepted Job may have advanced to any
+valid lifecycle state since submission; its status is not fixed.
+Other filter assertions without a known matching Job continue to
+permit empty results.
+
+No published Job wire-schema or lifecycle policy changes are made.
+See [Mission 191 assessment](../../../docs/assessment/BRAPI-GENX-MISSION-191-FILTERED-JOB-DISCOVERABILITY.md).
