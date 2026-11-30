@@ -596,6 +596,32 @@ probes:
   - {method: GET, path: "/jobs?page=0&page=", assert: {status: 400}}
   - {method: GET, path: "/jobs?jobType=&jobType=analysis", assert: {status: 400}}
   - {method: GET, path: "/jobs?pageSize=1&pageSize=", assert: {status: 400}}
+- id: L-30
+  tier: live
+  object: modelRegistry
+  title: Duplicate Model Registry collection query parameters are rejected
+  procedure:
+  - GET the Models collection with conflicting and repeated identical scalar filters (status, modelDbId), and duplicate page or pageSize.
+  - Repeat checks with explicitly empty copies and percent-encoded parameter-name aliases.
+  expectation: Every registered duplicate query returns HTTP 400 before any scalar parameter is silently selected or filtering and pagination are applied.
+  falsifier: Any registered duplicate query returns a success status or fails to return HTTP 400.
+  calls:
+  - {method: GET, path: "/models?status=active&status=revoked", assert: {status: 400}}
+  - {method: GET, path: "/models?status=active&status=active", assert: {status: 400}}
+  - {method: GET, path: "/models?status=active&status=", assert: {status: 400}}
+  - {method: GET, path: "/models?status=active&%73tatus=revoked", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId=a:model:one&modelDbId=b:model:two", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId=a:model:one&modelDbId=a:model:one", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId=&modelDbId=a:model:one", assert: {status: 400}}
+  - {method: GET, path: "/models?model%44bId=a:model:one&modelDbId=b:model:two", assert: {status: 400}}
+  - {method: GET, path: "/models?page=0&page=1", assert: {status: 400}}
+  - {method: GET, path: "/models?page=0&page=0", assert: {status: 400}}
+  - {method: GET, path: "/models?page=&page=0", assert: {status: 400}}
+  - {method: GET, path: "/models?%70age=0&page=1", assert: {status: 400}}
+  - {method: GET, path: "/models?pageSize=1&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/models?pageSize=1&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/models?pageSize=&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/models?pageSize=1&page%53ize=2", assert: {status: 400}}
 required_map:
   job_accepted: {schema: Job, required: [jobDbId, jobType, status]}
   job_completed: {schema: Job, required: [jobDbId, jobType, status]}

@@ -3233,7 +3233,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 30)}
+    | {f"L-{number:02d}" for number in range(1, 31)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3280,6 +3280,27 @@ DUPLICATE_JOB_LIST_QUERY_PATHS = (
     "/jobs?pageSize=1&pageSize=",
 )
 INVALID_JOB_LIST_QUERY_PATHS += DUPLICATE_JOB_LIST_QUERY_PATHS
+
+# Mandatory L-30 Model Registry scalar query multiplicity cases. Keep all
+# required request paths on a fail-closed exact-match manifest gate.
+DUPLICATE_MODEL_LIST_QUERY_PATHS = (
+    "/models?status=active&status=revoked",
+    "/models?status=active&status=active",
+    "/models?status=active&status=",
+    "/models?status=active&%73tatus=revoked",
+    "/models?modelDbId=a:model:one&modelDbId=b:model:two",
+    "/models?modelDbId=a:model:one&modelDbId=a:model:one",
+    "/models?modelDbId=&modelDbId=a:model:one",
+    "/models?model%44bId=a:model:one&modelDbId=b:model:two",
+    "/models?page=0&page=1",
+    "/models?page=0&page=0",
+    "/models?page=&page=0",
+    "/models?%70age=0&page=1",
+    "/models?pageSize=1&pageSize=2",
+    "/models?pageSize=1&pageSize=1",
+    "/models?pageSize=&pageSize=1",
+    "/models?pageSize=1&page%53ize=2",
+)
 
 
 
@@ -3782,6 +3803,18 @@ def validate_probe_manifest(probes):
                                 calls, INVALID_JOB_LIST_QUERY_PATHS))):
                     raise ValueError(
                         "probe L-29: invalid or duplicated Jobs query "
+                        "parameters must be rejected with HTTP 400"
+                    )
+            if probe_id == "L-30":
+                if (len(calls) != len(DUPLICATE_MODEL_LIST_QUERY_PATHS)
+                        or any(
+                            call.get("method") != "GET"
+                            or call.get("path") != expected
+                            or call.get("assert") != {"status": 400}
+                            for call, expected in zip(
+                                calls, DUPLICATE_MODEL_LIST_QUERY_PATHS))):
+                    raise ValueError(
+                        "probe L-30: duplicate Model Registry query "
                         "parameters must be rejected with HTTP 400"
                     )
             if probe_id == "L-25":

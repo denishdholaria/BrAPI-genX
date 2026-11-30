@@ -381,6 +381,13 @@ const server = Bun.serve({
     }
 
     if (method === "GET" && route === "/models") {
+      // Detect repeats before .get() silently selects the first value.
+      // getAll() normalizes encoded parameter-name aliases.
+      for (const name of ["modelDbId", "status", "page", "pageSize"]) {
+        if (url.searchParams.getAll(name).length > 1) {
+          return text(400, "duplicate Model Registry query parameter");
+        }
+      }
       let list = modelOrder.map(([m, v]) => models.get(`${m} ${v}`));
       const statusFilter = url.searchParams.get("status");
       const idFilter = url.searchParams.get("modelDbId");

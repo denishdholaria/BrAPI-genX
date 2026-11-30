@@ -253,6 +253,8 @@ jobs:
         run: python Scripts/test_conformance_assertion_manifest.py
       - name: Test invalid Jobs query status and pagination rejections
         run: python Scripts/test_job_query_validation.py
+      - name: Test fail-closed Model Registry duplicate query manifest
+        run: python Scripts/test_model_query_validation.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -437,6 +439,7 @@ jobs:
             run_check python Scripts/test_conformance_step_manifest.py
             run_check python Scripts/test_conformance_assertion_manifest.py
             run_check python Scripts/test_job_query_validation.py
+            run_check python Scripts/test_model_query_validation.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
@@ -596,6 +599,8 @@ jobs:
         run: python Scripts/test_job_numeric_precision_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
       - name: Verify duplicate Jobs query rejection in both references
         run: python Scripts/test_job_duplicate_query_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
+      - name: Verify duplicate Model Registry query rejection in both references
+        run: python Scripts/test_model_duplicate_query_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
       - name: Verify TypeScript model-version replay
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --expired-job JOB_EXPIRED --only L-12
       - name: Verify TypeScript conflicting model-artifact rejection
@@ -608,6 +613,8 @@ jobs:
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --expired-job JOB_EXPIRED --only L-24
       - name: Verify TypeScript rejects invalid Jobs query parameters
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --only L-29
+      - name: Verify TypeScript rejects duplicate Models query parameters
+        run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --only L-30
       - name: Verify TypeScript V2.1-only fallback negotiation
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18083/genx/v1 --only L-06
       - name: Upload differential diagnostics
