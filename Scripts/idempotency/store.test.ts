@@ -98,3 +98,64 @@ test("fingerprint profile persisted", async () => {
   expect(rec?.canonicalizationProfile).toBe("jcs-rfc8785:v1");
   expect(rec?.fingerprintAlgorithm).toBe("sha256");
 });
+
+
+test("expired response is hidden and scrubbed while tombstone prevents retry", async () => {
+  const { Client } = await import("pg");
+  const i = ident();
+  await store.claim(i, "m210-fp");
+  const source = { sensitive: "expired", nested: { crop: "cotton" } };
+  await store.complete(i, "m210-fp", 202, source, "application/json",
+                       { "X-Private": "source" });
+  expect((await store.get(i))?.responseBody).toEqual(source);
+  const client = new Client({ connectionString: DSN });
+  await client.connect();
+  try {
+    const keys = [i.tenantId, i.clientId, i.principalId, i.operationId, i.idempotencyKey];
+    await client.query(
+      "UPDATE genx_idempotency_records SET " +
+      "response_expires_at=now()-interval '1 minute', " +
+      "tombstone_expires_at=now()+interval '1 hour' " +
+      "WHERE tenant_id=$1 AND client_id=$2 AND principal_id=$3 " +
+      "AND operation_id=$4 AND idempotency_key=$5", keys,
+    );
+    const expired = await store.get(i);
+    expect(expired?.status).toBe("completed");
+    expect(expired?.responseBody).toBeNull();
+    expect(expired?.responseHeaders).toBeNull();
+    expect(expired?.responseContentType).toBeNull();
+    expect(expired?.responseHttpStatus).toBeNull();
+    const replay = await store.claim(i, "m210-fp");
+    expect(replay.disposition).toBe("replay");
+    expect(replay.record.responseBody).toBeNull();
+    const conflict = await store.claim(i, "other-fp");
+    expect(conflict.disposition).toBe("conflict");
+    expect(conflict.record.responseBody).toBeNull();
+    expect(await store.cleanupExpired()).toBe(0);
+    const raw = await client.query(
+      "SELECT status,response_body,response_headers,response_http_status," +
+      "response_content_type,request_fingerprint FROM genx_idempotency_records " +
+      "WHERE tenant_id=$1 AND client_id=$2 AND principal_id=$3 " +
+      "AND operation_id=$4 AND idempotency_key=$5", keys,
+    );
+    expect(raw.rowCount).toBe(1);
+    expect(raw.rows[0]).toEqual({
+      status: "tombstoned", response_body: null, response_headers: null,
+      response_http_status: null, response_content_type: null,
+      request_fingerprint: "m210-fp",
+    });
+    const tombstone = await store.claim(i, "m210-fp");
+    expect(tombstone.disposition).toBe("replay");
+    expect(tombstone.record.responseBody).toBeNull();
+    await client.query(
+      "UPDATE genx_idempotency_records SET " +
+      "tombstone_expires_at=now()-interval '1 minute' " +
+      "WHERE tenant_id=$1 AND client_id=$2 AND principal_id=$3 " +
+      "AND operation_id=$4 AND idempotency_key=$5", keys,
+    );
+    expect(await store.cleanupExpired()).toBeGreaterThanOrEqual(1);
+    expect(await store.get(i)).toBeNull();
+  } finally {
+    await client.end();
+  }
+});

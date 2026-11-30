@@ -168,3 +168,76 @@ def test_fingerprint_profile_persisted(store):
     rec = store.get(ident)
     assert rec.canonicalization_profile == "jcs-rfc8785:v1"
     assert rec.fingerprint_algorithm == "sha256"
+
+
+def test_expired_result_withheld_before_cleanup_and_tombstone_persisted(store):
+    """Expired response cannot be obtained by get, replay, or conflict."""
+    import psycopg
+
+    ident = make_identity()
+    store.claim(ident, "m210-fp")
+    original = {"sensitive": "expired", "nested": {"crop": "cotton"}}
+    store.complete(ident, "m210-fp", 202, original,
+                   response_headers={"X-Private": "source"})
+    assert store.get(ident).response_body == original
+    with psycopg.connect(DSN) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE genx_idempotency_records SET "
+                "response_expires_at=now()-interval '1 minute', "
+                "tombstone_expires_at=now()+interval '1 hour' "
+                "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                "AND operation_id=%s AND idempotency_key=%s",
+                ident.as_tuple())
+    expired = store.get(ident)
+    assert expired.response_expired
+    assert expired.status == IdempotencyStatus.COMPLETED
+    assert expired.response_body is None
+    assert expired.response_headers is None
+    assert expired.response_content_type is None
+    assert expired.response_http_status is None
+    replay, action = store.claim(ident, "m210-fp")
+    assert action == "replay"
+    assert replay.response_body is None
+    conflict, action = store.claim(ident, "m210-different")
+    assert action == "conflict"
+    assert conflict.response_body is None
+    assert store.cleanup_expired() == 0
+    with psycopg.connect(DSN) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT status, response_body, response_headers, "
+                "response_http_status, response_content_type, request_fingerprint "
+                "FROM genx_idempotency_records "
+                "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                "AND operation_id=%s AND idempotency_key=%s",
+                ident.as_tuple())
+            values = cur.fetchone()
+    assert values == ("tombstoned", None, None, None, None, "m210-fp")
+    tombstone, action = store.claim(ident, "m210-fp")
+    assert action == "replay"
+    assert tombstone.status == IdempotencyStatus.TOMBSTONED
+    assert tombstone.response_body is None
+    with psycopg.connect(DSN) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE genx_idempotency_records SET "
+                "tombstone_expires_at=now()-interval '1 minute' "
+                "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                "AND operation_id=%s AND idempotency_key=%s",
+                ident.as_tuple())
+    assert store.cleanup_expired() >= 1
+    assert store.get(ident) is None
+
+
+def test_unexpired_result_fields_unchanged(store):
+    ident = make_identity()
+    store.claim(ident, "m210-active")
+    original = {"source": "active", "nested": {"version": 1}}
+    store.complete(ident, "m210-active", 200, original,
+                   response_headers={"X-Source": "retained"})
+    active = store.get(ident)
+    assert not active.response_expired
+    assert active.response_body == original
+    assert active.response_http_status == 200
+    assert active.response_headers == {"X-Source": "retained"}
