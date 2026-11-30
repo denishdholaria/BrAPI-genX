@@ -297,6 +297,10 @@ jobs:
         run: python Scripts/test_model_query_compatibility_manifest.py
       - name: Test consolidated query-surface compatibility in isolated Python reference
         run: python Scripts/test_query_surface_compatibility_reference.py
+      - name: Verify conformance documentation matches registered and hosted evidence
+        run: python Scripts/check_conformance_documentation_parity.py
+      - name: Test fail-closed conformance documentation parity mutations
+        run: python Scripts/test_conformance_documentation_parity.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -503,6 +507,8 @@ jobs:
             run_check python Scripts/verify_telemetry_boundary_source_integrity.py --loopback
             run_check python Scripts/test_model_query_compatibility_manifest.py
             run_check python Scripts/test_query_surface_compatibility_reference.py
+            run_check python Scripts/check_conformance_documentation_parity.py
+            run_check python Scripts/test_conformance_documentation_parity.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py

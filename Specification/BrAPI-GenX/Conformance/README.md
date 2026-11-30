@@ -10,22 +10,24 @@ establish production readiness.
 | Tier | Needs | Run |
 |---|---|---|
 | `static` (S-01…S-21) | this repo only | `python Scripts/checkGenXConformance.py` from the `BrAPI_genX` root |
-| `live` (L-01…L-28) | a GenX test server | `python Scripts/checkGenXConformance.py --server https://host/genx/v1` |
+| `live` (L-01…L-40) | a GenX test server | `python Scripts/checkGenXConformance.py --server https://host/genx/v1` |
 
 Static probes run by default. Live probes `SKIP` without `--server` and fail
 closed with it.
 
-The authoritative [`probes.yaml`](./probes.yaml) currently registers **S-01
-through S-21** and **L-01 through L-28**. Historical experimental branches
-recorded results for an additional S-22 capability-mapping guard and L-29
-advertisement check; neither identifier is registered in the present probe list.
-Do not count them as active probes. The separately executed
+**Active registry: 61 probes — 21 static (S-01…S-21) and 40 live (L-01…L-40).**
+The authoritative [`probes.yaml`](./probes.yaml) is validated before any
+registered check runs. The historical S-22 capability-mapping experiment is
+**not** registered. L-29 is now registered for Jobs query and pagination
+validation; early archival references to a different L-29 advertisement
+experiment do not describe the active probe. The separately executed
 `Scripts/test_capability_negotiation.py` and
 `Scripts/test_endpoint_identity.py` exercise capability metadata and
-deliberately invalid operation identities. Fixtures live in [`fixtures/`](./fixtures);
+invalid operation identities. Fixtures live in [`fixtures/`](./fixtures);
 historical runs (not necessarily on the current commit) live in
-[`RESULTS.md`](./RESULTS.md). Passing a historical run is not a substitute for
-validating the current revision.
+[`RESULTS.md`](./RESULTS.md). Passing an archival run is not proof that
+today's revision passed. The registry/README/workflow parity gate runs as
+`python Scripts/check_conformance_documentation_parity.py`.
 
 ## Reference test servers
 
@@ -85,10 +87,23 @@ replay (L-18), package conflict (L-19), embargo denial (L-20), telemetry
 replay (L-21), telemetry conflict (L-22), aggregate recomputation (L-23),
 concurrent-submit single effect (L-24), list envelopes, every advertised Job page and combined type/status filtered collection pages (L-25), windowed
 buckets (L-26), deprecated warning (L-27), and pagination slice (L-28).
-Historical L-29 results describe a branch-specific experimental live
-advertisement check, not a currently registered probe. Older static checks
-have mutation evidence in `RESULTS.md` run 8. Endpoint-identity negative tests
-run separately via `Scripts/test_endpoint_identity.py`.
+The active query-hardening probes are L-29 (Jobs scalar and integer query
+validation), L-30 (Model collection duplicate keys), L-31 (source-backed Model
+pagination), L-32 (Variable Term collection duplicates), L-33 (Variant Matrix
+duplicates), L-34 (FAIR Package duplicates), L-35 (Seed-Lot Ledger duplicates),
+L-36 (Telemetry duplicates), L-37 (individual Model version selection),
+L-38 (individual Variable Term version selection), L-39 (exact Python-only
+collection pagination bounds), and L-40 (cross-runtime Model query
+normalization and precision). Each probe is mandatory and may not silently
+be removed or weakened. Additional hosted checks audit complete source records,
+filter/page integrity and Telemetry time-window semantics.
+
+Archival L-29 results refer to an earlier advertisement experiment; they
+should not be mistaken for the current L-29. Older static checks have mutation
+evidence in `RESULTS.md` run 8. Endpoint-identity negative tests run
+separately via `Scripts/test_endpoint_identity.py`. See
+[Mission 207 hardening-cycle closeout](../../../docs/assessment/BRAPI-GENX-MISSION-207-QUERY-HARDENING-CLOSURE.md)
+for evidence scope, unresolved dependencies and the stop/go assessment.
 
 ## Status contract
 
@@ -113,7 +128,9 @@ The experimental [capability registry](./capability-registry.json) maps every ex
 python Scripts/test_capability_negotiation.py
 ```
 
-The dedicated suite checks that duplicate/unregistered capability names, changed versions, false method summaries, stale routes or operation IDs, malformed job-type lists, and invalid scope/profile metadata fail closed. The historical S-22 and L-29 labels refer to experiments that are **not** registered in the current probe manifest. A passing metadata test does not prove authorization enforcement or production security.
+The dedicated suite checks that duplicate/unregistered capability names, changed versions, false method summaries, stale routes or operation IDs, malformed job-type lists, and invalid scope/profile metadata fail closed. The historical S-22 capability-mapping label is **not** registered; L-29
+is now a separate active Jobs query-validation probe. A passing metadata test
+does not prove authorization enforcement or production security.
 
 D-21 (operation mapping and version-token semantics), D-22 (scope/auth-profile semantics), and D-23 (job-type advertisement and compatibility) remain deferred. In particular, the reference server accepts and ignores bearer tokens; it is an in-memory conformance prototype, not a secured deployment.
 
