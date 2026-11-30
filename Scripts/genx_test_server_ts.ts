@@ -423,6 +423,10 @@ const server = Bun.serve({
     }
 
     if (method === "GET" && route.startsWith("/models/")) {
+      // getAll() recognizes encoded names and preserves blank occurrences.
+      if (url.searchParams.getAll("version").length > 1) {
+        return text(400, "duplicate Model Registry version parameter");
+      }
       const mid = route.split("/models/")[1].split("/")[0];
       const version = url.searchParams.get("version") ?? undefined;
       const artifact = resolveModel(mid, version);

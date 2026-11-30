@@ -3317,7 +3317,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 37)}
+    | {f"L-{number:02d}" for number in range(1, 39)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3510,6 +3510,25 @@ DUPLICATE_TELEMETRY_QUERY_PATHS = (
     "/telemetry?deviceDbId=station-04&pageSize=1&pageSize=1",
     "/telemetry?deviceDbId=station-04&pageSize=&pageSize=1",
     "/telemetry?deviceDbId=station-04&pageSize=1&page%53ize=2",
+)
+
+# L-37 and L-38 are stateful: register an original record before reading
+# exact versions and rejected repetitions. Unknown IDs must not mask defects.
+MODEL_SINGLE_VERSION_QUERY_STEPS = (
+    {"method": "POST", "path": "/models", "body_fixture": "live_model_submit", "capture_model": True},
+    {"method": "GET", "path": "/models/{modelDbId}?version={modelVersion}", "assert": {"status": 200, "unchanged_model_digest": True}},
+    {"method": "GET", "path": "/models/{modelDbId}?version={modelVersion}&version=other", "assert": {"status": 400}},
+    {"method": "GET", "path": "/models/{modelDbId}?version={modelVersion}&version={modelVersion}", "assert": {"status": 400}},
+    {"method": "GET", "path": "/models/{modelDbId}?version=&version={modelVersion}", "assert": {"status": 400}},
+    {"method": "GET", "path": "/models/{modelDbId}?version={modelVersion}&%76ersion=other", "assert": {"status": 400}},
+)
+VARIABLE_TERM_SINGLE_VERSION_QUERY_STEPS = (
+    {"method": "POST", "path": "/variable-terms", "body_fixture": "live_term_submit", "capture_term": True},
+    {"method": "GET", "path": "/variable-terms/{variableDbId}?version={termVersion}", "assert": {"status": 200, "unchanged_term_record": True}},
+    {"method": "GET", "path": "/variable-terms/{variableDbId}?version={termVersion}&version=other", "assert": {"status": 400}},
+    {"method": "GET", "path": "/variable-terms/{variableDbId}?version={termVersion}&version={termVersion}", "assert": {"status": 400}},
+    {"method": "GET", "path": "/variable-terms/{variableDbId}?version=&version={termVersion}", "assert": {"status": 400}},
+    {"method": "GET", "path": "/variable-terms/{variableDbId}?version={termVersion}&%76ersion=other", "assert": {"status": 400}},
 )
 
 # Mandatory stateful L-31 positive pagination request sequence.
@@ -4057,6 +4076,18 @@ def validate_probe_manifest(probes):
                     raise ValueError(
                         "probe L-32: duplicate Variable Terms collection "
                         "query parameters must return HTTP 400"
+                    )
+            if probe_id == "L-37":
+                if calls != list(MODEL_SINGLE_VERSION_QUERY_STEPS):
+                    raise ValueError(
+                        "probe L-37: model registration, full version readback "
+                        "and four exact duplicate version rejections required"
+                    )
+            if probe_id == "L-38":
+                if calls != list(VARIABLE_TERM_SINGLE_VERSION_QUERY_STEPS):
+                    raise ValueError(
+                        "probe L-38: term registration, full version readback "
+                        "and four exact duplicate version rejections required"
                     )
             if probe_id == "L-36":
                 if (len(calls) != len(DUPLICATE_TELEMETRY_QUERY_PATHS)

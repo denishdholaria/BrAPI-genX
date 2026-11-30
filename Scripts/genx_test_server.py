@@ -887,7 +887,12 @@ class Handler(BaseHTTPRequestHandler):
     def _variable_term_get(self):
         store = self.server.store
         vid = self._variable_term_id()
-        version = self._query().get("version")
+        # Each individual-resource version selector is scalar, not a list.
+        values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        versions = values.get("version", [])
+        if len(versions) > 1:
+            return self._send_text(400, "duplicate Variable Term version parameter")
+        version = versions[0] if versions else None
         with store.lock:
             if version:
                 term = store.variable_terms.get((vid, version))
@@ -980,7 +985,12 @@ class Handler(BaseHTTPRequestHandler):
     def _model_get(self):
         store = self.server.store
         mid = self._route().split("/models/", 1)[1].split("/")[0]
-        version = self._query().get("version")
+        # Decode aliases and retain empty occurrences until multiplicity check.
+        values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        versions = values.get("version", [])
+        if len(versions) > 1:
+            return self._send_text(400, "duplicate Model Registry version parameter")
+        version = versions[0] if versions else None
         with store.lock:
             if version:
                 artifact = store.models.get((mid, version))
