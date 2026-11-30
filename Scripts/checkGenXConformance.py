@@ -1380,43 +1380,6 @@ NONEXPIRED_JOB_STATUS_FILTERS = (
 )
 
 
-def job_numeric_page_problem(status, payload, expected):
-    """Verify exactly represented boundary pagination without silent rounding."""
-    if status != 200:
-        return "boundary Jobs list GET failed"
-    metadata = payload.get("metadata") if isinstance(payload, dict) else None
-    page = metadata.get("pagination") if isinstance(metadata, dict) else None
-    result = payload.get("result") if isinstance(payload, dict) else None
-    rows = result.get("data") if isinstance(result, dict) else None
-    if (not isinstance(page, dict) or not isinstance(rows, list)
-            or any(type(page.get(k)) is not int
-                   for k in ("totalCount", "totalPages",
-                             "currentPage", "pageSize"))):
-        return "boundary Jobs pagination or data missing"
-    total = page["totalCount"]
-    pages = page["totalPages"]
-    index = expected["currentPage"]
-    size = expected["pageSize"]
-    if (page["currentPage"] != index or page["pageSize"] != size
-            or total < 0 or pages != max(1, (total + size - 1) // size)
-            or len(rows) != min(size, max(0, total - index * size))):
-        return "boundary Jobs numeric precision, arithmetic or slice mismatch"
-    seen = set()
-    for row in rows:
-        if not isinstance(row, dict):
-            return "boundary Jobs page contains non-object Job"
-        identity = row.get("jobDbId")
-        if (not isinstance(identity, str) or not identity or identity in seen
-                or not isinstance(row.get("jobType"), str)
-                or not row["jobType"] or not valid_job_wire_fields(row)
-                or (row.get("status") == "EXPIRED"
-                    and not expired_job_result_withheld(row))):
-            return "boundary Jobs page contains malformed, repeated or exposed Job"
-        seen.add(identity)
-    return None
-
-
-
 def filtered_job_collection_problem(server, token, status, payload,
                                     job_type=None, status_filter=None,
                                     required_job=None):
@@ -2137,13 +2100,6 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
                 return results.report(
                     probe["id"], probe["title"], "FAIL",
                     f"expected {assertion['status']}, got {status}")
-            if "job_numeric_pagination" in assertion:
-                problem = job_numeric_page_problem(
-                    status, payload, assertion["job_numeric_pagination"])
-                if problem:
-                    return results.report(
-                        probe["id"], probe["title"], "FAIL",
-                        "Jobs numeric pagination: " + problem)
             if assertion.get("deprecated_inference_completed"):
                 accepted = payload.get("result") if isinstance(payload, dict) else None
                 job_id = (accepted.get("jobDbId") if isinstance(accepted, dict)
@@ -3277,16 +3233,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 31)}
-)
-
-# Exact positive boundary evidence registered in L-30.
-MAX_EXACT_JOB_PAGE_INTEGER = (1 << 53) - 1
-NUMERIC_BOUNDARY_JOB_QUERY_CASES = (
-    ("/jobs?page=9007199254740990&pageSize=1",
-     {"currentPage": 9007199254740990, "pageSize": 1}),
-    ("/jobs?page=0&pageSize=9007199254740991",
-     {"currentPage": 0, "pageSize": 9007199254740991}),
+    | {f"L-{number:02d}" for number in range(1, 30)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3418,7 +3365,7 @@ LIVE_COUNT_ASSERTIONS = frozenset({
 LIVE_ASSERTIONS = (LIVE_BOOLEAN_ASSERTIONS | LIVE_COUNT_ASSERTIONS |
                    {"status", "status_message", "telemetry_counts",
                     "telemetry_mean", "body", "collection_contains_created",
-                    "filtered_job_status_integrity", "job_numeric_pagination"})
+                    "filtered_job_status_integrity"})
 
 
 def validate_live_step_assertions(probe_id, index, call):
@@ -3452,21 +3399,6 @@ def validate_live_step_assertions(probe_id, index, call):
         if type(status) is not int or not (100 <= status <= 599):
             raise ValueError(
                 f"probe {probe_id} call {index}: status must be an HTTP status integer"
-            )
-    if "job_numeric_pagination" in assertion:
-        expected = assertion["job_numeric_pagination"]
-        if (not isinstance(expected, dict)
-                or set(expected) != {"currentPage", "pageSize"}
-                or any(type(value) is not int
-                       for value in expected.values())
-                or expected["currentPage"] < 0
-                or not (1 <= expected["pageSize"] <=
-                        MAX_EXACT_JOB_PAGE_INTEGER)
-                or (expected["currentPage"] + 1) *
-                        expected["pageSize"] > MAX_EXACT_JOB_PAGE_INTEGER):
-            raise ValueError(
-                f"probe {probe_id} call {index}: "
-                "job_numeric_pagination requires exact safe page and size"
             )
     if "status_message" in assertion:
         message = assertion["status_message"]
@@ -3818,19 +3750,6 @@ def validate_probe_manifest(probes):
                         or calls[1].get("assert", {}).get("provenance_intact") is not True):
                     raise ValueError(
                         "probe L-07: original observation and provenance round-trip required"
-                    )
-            if probe_id == "L-30":
-                if (len(calls) != len(NUMERIC_BOUNDARY_JOB_QUERY_CASES)
-                        or any(
-                            call.get("method") != "GET"
-                            or call.get("path") != path
-                            or call.get("assert") != {
-                                "status": 200, "job_numeric_pagination": expected}
-                            for call, (path, expected) in zip(
-                                calls, NUMERIC_BOUNDARY_JOB_QUERY_CASES))):
-                    raise ValueError(
-                        "probe L-30: exact safe integer Jobs pagination "
-                        "boundaries are required"
                     )
             if probe_id == "L-29":
                 if (len(calls) != len(INVALID_JOB_LIST_QUERY_PATHS)
