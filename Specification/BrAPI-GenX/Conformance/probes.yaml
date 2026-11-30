@@ -558,7 +558,8 @@ probes:
   procedure:
   - GET the Jobs collection with unsupported lifecycle-status tokens, including an explicitly empty value and a combined jobType/status request.
   - GET the Jobs collection with negative, fractional, nonnumeric and explicitly empty page or pageSize, a zero pageSize, unsafe large integers and a pagination slice offset beyond the exact integer range.
-  expectation: Every invalid query returns HTTP 400 without treating an unsupported enum as an empty successful result, silently clamping negative/zero pagination, rounding unsafe large integers, overflowing a slice offset, or interpreting malformed numeric tokens as valid page coordinates.
+  - GET the Jobs collection with repeated jobType, status, page or pageSize, including equal values, conflicts, empty repetitions and percent-encoded key aliases.
+  expectation: Every invalid query returns HTTP 400 without treating an unsupported enum as an empty successful result, silently clamping negative/zero pagination, rounding unsafe large integers, overflowing a slice offset, accepting duplicate scalar keys, or interpreting malformed numeric tokens as valid page coordinates.
   falsifier: Any registered invalid query returns a successful response or fails to return HTTP 400.
   calls:
   - {method: GET, path: "/jobs?status=NOT_A_STATE", assert: {status: 400}}
@@ -580,6 +581,21 @@ probes:
   - {method: GET, path: "/jobs?page=9007199254740991&pageSize=1", assert: {status: 400}}
   - {method: GET, path: "/jobs?page=4503599627370495&pageSize=3", assert: {status: 400}}
   - {method: GET, path: "/jobs?page=2&pageSize=9007199254740991", assert: {status: 400}}
+  - {method: GET, path: "/jobs?status=COMPLETED&status=EXPIRED", assert: {status: 400}}
+  - {method: GET, path: "/jobs?status=COMPLETED&status=COMPLETED", assert: {status: 400}}
+  - {method: GET, path: "/jobs?jobType=analysis&jobType=germplasm_search", assert: {status: 400}}
+  - {method: GET, path: "/jobs?jobType=analysis&jobType=analysis", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=0&page=1", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=0&page=0", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=1&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=1&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/jobs?status=EXPIRED&%73tatus=COMPLETED", assert: {status: 400}}
+  - {method: GET, path: "/jobs?%70age=0&page=1", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=1&page%53ize=1", assert: {status: 400}}
+  - {method: GET, path: "/jobs?job%54ype=analysis&jobType=inference", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=0&page=", assert: {status: 400}}
+  - {method: GET, path: "/jobs?jobType=&jobType=analysis", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=1&pageSize=", assert: {status: 400}}
 required_map:
   job_accepted: {schema: Job, required: [jobDbId, jobType, status]}
   job_completed: {schema: Job, required: [jobDbId, jobType, status]}

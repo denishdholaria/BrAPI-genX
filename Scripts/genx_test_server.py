@@ -703,8 +703,14 @@ class Handler(BaseHTTPRequestHandler):
         store = self.server.store
         # Preserve explicit empty query values, which do not satisfy the
         # published lifecycle enum or integer pagination parameters.
-        query = {key: values[0] for key, values in
-                 parse_qs(urlparse(self.path).query, keep_blank_values=True).items()}
+        query_values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        # Both identical and conflicting repeats are ambiguous. Decode query
+        # names first so percent-encoded aliases cannot bypass the check.
+        recognized = {"jobType", "status", "page", "pageSize"}
+        if any(len(values) > 1 for key, values in query_values.items()
+               if key in recognized):
+            return self._send_text(400, "duplicate Jobs query parameter")
+        query = {key: values[0] for key, values in query_values.items()}
         with store.lock:
             jobs = sorted(store.jobs.values(), key=lambda j: j["jobDbId"])
         if "status" in query and query["status"] not in SUPPORTED_JOB_STATUSES:

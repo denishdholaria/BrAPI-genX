@@ -230,6 +230,13 @@ const server = Bun.serve({
     }
 
     if (method === "GET" && route === "/jobs") {
+      // get() would silently take the first value. getAll() also detects
+      // percent-encoded spellings normalized by URLSearchParams.
+      for (const name of ["jobType", "status", "page", "pageSize"]) {
+        if (url.searchParams.getAll(name).length > 1) {
+          return text(400, "duplicate Jobs query parameter");
+        }
+      }
       let all = [...jobs.values()].sort((a, b) => (a.jobDbId < b.jobDbId ? -1 : 1));
       const jobType = url.searchParams.get("jobType");
       const status = url.searchParams.get("status");
