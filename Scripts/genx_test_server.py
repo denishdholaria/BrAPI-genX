@@ -111,6 +111,33 @@ def envelope(result=None, data=None, pagination=None, status=None, datafiles=Non
     return body
 
 
+def parse_bounded_collection_pagination(query):
+    """Parse zero-based collection coordinates without imprecise JSON integers.
+
+    Keep established empty defaults and clamping of valid signed integers.
+    Reject malformed integer syntax, an unsafe coordinate, or an unsafe
+    exclusive slice end before any page is exposed in response metadata.
+    """
+    def scalar(name, default, minimum):
+        raw = query.get(name, default)
+        # Python int() also accepts underscores and non-ASCII numerals,
+        # neither of which is an unambiguous wire-format integer.
+        if not isinstance(raw, str) or re.fullmatch(r"\s*[+-]?[0-9]+\s*", raw) is None:
+            raise ValueError("page and pageSize must be integers")
+        try:
+            return max(int(raw), minimum)
+        except ValueError as exc:
+            raise ValueError("page and pageSize must be integers") from exc
+
+    page = scalar("page", "0", 0)
+    size = scalar("pageSize", "1000", 1)
+    if (page > MAX_SAFE_JOB_PAGE_INTEGER
+            or size > MAX_SAFE_JOB_PAGE_INTEGER
+            or (page + 1) * size > MAX_SAFE_JOB_PAGE_INTEGER):
+        raise ValueError("pagination exceeds exact integer range")
+    return page, size
+
+
 # Default identity used by the reference server when no auth/tenant context is
 # available. Tenant/client/principal isolation is still enforced by the store
 # schema; the reference server simply operates as a single default principal.
@@ -870,10 +897,9 @@ class Handler(BaseHTTPRequestHandler):
             if query.get(field):
                 terms = [t for t in terms if t.get(field) == query[field]]
         try:
-            page = max(int(query.get("page", "0")), 0)
-            size = max(int(query.get("pageSize", "1000")), 1)
-        except ValueError:
-            return self._send_text(400, "page and pageSize must be integers")
+            page, size = parse_bounded_collection_pagination(query)
+        except ValueError as exc:
+            return self._send_text(400, str(exc))
         total_pages = (len(terms) + size - 1) // size if terms else 0
         return self._send_json(200, envelope(
             data=terms[page * size:(page + 1) * size],
@@ -1061,10 +1087,9 @@ class Handler(BaseHTTPRequestHandler):
             if query.get(field):
                 records = [m for m in records if m.get(field) == query[field]]
         try:
-            page = max(int(query.get("page", "0")), 0)
-            size = max(int(query.get("pageSize", "1000")), 1)
-        except ValueError:
-            return self._send_text(400, "page and pageSize must be integers")
+            page, size = parse_bounded_collection_pagination(query)
+        except ValueError as exc:
+            return self._send_text(400, str(exc))
         total_pages = (len(records) + size - 1) // size if records else 0
         return self._send_json(200, envelope(
             data=records[page * size:(page + 1) * size],
@@ -1142,10 +1167,9 @@ class Handler(BaseHTTPRequestHandler):
             if query.get(field):
                 records = [p for p in records if p.get(field) == query[field]]
         try:
-            page = max(int(query.get("page", "0")), 0)
-            size = max(int(query.get("pageSize", "1000")), 1)
-        except ValueError:
-            return self._send_text(400, "page and pageSize must be integers")
+            page, size = parse_bounded_collection_pagination(query)
+        except ValueError as exc:
+            return self._send_text(400, str(exc))
         total_pages = (len(records) + size - 1) // size if records else 0
         return self._send_json(200, envelope(
             data=records[page * size:(page + 1) * size],
@@ -1279,10 +1303,9 @@ class Handler(BaseHTTPRequestHandler):
                     "sampleCount": len(values),
                 })
         try:
-            page = max(int(query.get("page", "0")), 0)
-            size = max(int(query.get("pageSize", "1000")), 1)
-        except ValueError:
-            return self._send_text(400, "page and pageSize must be integers")
+            page, size = parse_bounded_collection_pagination(query)
+        except ValueError as exc:
+            return self._send_text(400, str(exc))
         total_pages = (len(data) + size - 1) // size if data else 0
         return self._send_json(200, envelope(
             data=data[page * size:(page + 1) * size],
@@ -1358,10 +1381,9 @@ class Handler(BaseHTTPRequestHandler):
         if query.get("entryType"):
             entries = [e for e in entries if e.get("entryType") == query["entryType"]]
         try:
-            page = max(int(query.get("page", "0")), 0)
-            size = max(int(query.get("pageSize", "1000")), 1)
-        except ValueError:
-            return self._send_text(400, "page and pageSize must be integers")
+            page, size = parse_bounded_collection_pagination(query)
+        except ValueError as exc:
+            return self._send_text(400, str(exc))
         total_pages = (len(entries) + size - 1) // size if entries else 0
         return self._send_json(200, envelope(
             data=entries[page * size:(page + 1) * size],

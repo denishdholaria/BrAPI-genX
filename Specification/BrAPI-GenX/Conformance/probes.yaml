@@ -820,6 +820,132 @@ probes:
   - {method: GET, path: "/variable-terms/{variableDbId}?version={termVersion}&version={termVersion}", assert: {status: 400}}
   - {method: GET, path: "/variable-terms/{variableDbId}?version=&version={termVersion}", assert: {status: 400}}
   - {method: GET, path: "/variable-terms/{variableDbId}?version={termVersion}&%76ersion=other", assert: {status: 400}}
+- id: L-39
+  tier: live
+  object: collectionPagination
+  title: Python-only collection pagination remains exact and rejects malformed or unsafe integers
+  procedure:
+  - Exercise all five Python-only experimental collection endpoints using safe boundary coordinates, empty defaults, clamped negatives and encoded key aliases.
+  - Reject fractional, exponential, underscored and non-ASCII page values, unsafe integer coordinates and unsafe exclusive slice-end products.
+  - Include a nonempty Telemetry device identifier in every request to prevent unrelated missing-device rejection.
+  expectation: Valid safe collection queries return HTTP 200 and all malformed or unsafe requests return HTTP 400.
+  falsifier: An overflow returns success, or a valid exact boundary is rejected or returns a server error.
+  calls:
+  - {method: GET, path: "/variable-terms?page=0&pageSize=9007199254740991", assert: {status: 200}}
+  - {method: GET, path: "/variable-terms?page=4503599627370494&pageSize=2", assert: {status: 200}}
+  - {method: GET, path: "/variable-terms?page=9007199254740990&pageSize=1", assert: {status: 200}}
+  - {method: GET, path: "/variable-terms?page=-1&pageSize=0", assert: {status: 200}}
+  - {method: GET, path: "/variable-terms?page=&pageSize=", assert: {status: 200}}
+  - {method: GET, path: "/variable-terms?%70age=1&page%53ize=1", assert: {status: 200}}
+  - {method: GET, path: "/variable-terms?page=invalid", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=1.5", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=1e3", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=1_0", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=invalid", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=1.5", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=1e3", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=1_0", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=9007199254740991&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=4503599627370495&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=1&pageSize=9007199254740991", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=0&pageSize=9007199254740991", assert: {status: 200}}
+  - {method: GET, path: "/variantmatrices?page=4503599627370494&pageSize=2", assert: {status: 200}}
+  - {method: GET, path: "/variantmatrices?page=9007199254740990&pageSize=1", assert: {status: 200}}
+  - {method: GET, path: "/variantmatrices?page=-1&pageSize=0", assert: {status: 200}}
+  - {method: GET, path: "/variantmatrices?page=&pageSize=", assert: {status: 200}}
+  - {method: GET, path: "/variantmatrices?%70age=1&page%53ize=1", assert: {status: 200}}
+  - {method: GET, path: "/variantmatrices?page=invalid", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=1.5", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=1e3", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=1_0", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?pageSize=invalid", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?pageSize=1.5", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?pageSize=1e3", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?pageSize=1_0", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?pageSize=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?pageSize=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?pageSize=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=9007199254740991&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=4503599627370495&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/variantmatrices?page=1&pageSize=9007199254740991", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=0&pageSize=9007199254740991", assert: {status: 200}}
+  - {method: GET, path: "/fair-packages?page=4503599627370494&pageSize=2", assert: {status: 200}}
+  - {method: GET, path: "/fair-packages?page=9007199254740990&pageSize=1", assert: {status: 200}}
+  - {method: GET, path: "/fair-packages?page=-1&pageSize=0", assert: {status: 200}}
+  - {method: GET, path: "/fair-packages?page=&pageSize=", assert: {status: 200}}
+  - {method: GET, path: "/fair-packages?%70age=1&page%53ize=1", assert: {status: 200}}
+  - {method: GET, path: "/fair-packages?page=invalid", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=1.5", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=1e3", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=1_0", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?pageSize=invalid", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?pageSize=1.5", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?pageSize=1e3", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?pageSize=1_0", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?pageSize=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?pageSize=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?pageSize=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=9007199254740991&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=4503599627370495&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/fair-packages?page=1&pageSize=9007199254740991", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=0&pageSize=9007199254740991", assert: {status: 200}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=4503599627370494&pageSize=2", assert: {status: 200}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=9007199254740990&pageSize=1", assert: {status: 200}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=-1&pageSize=0", assert: {status: 200}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=&pageSize=", assert: {status: 200}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?%70age=1&page%53ize=1", assert: {status: 200}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=invalid", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=1.5", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=1e3", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=1_0", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?pageSize=invalid", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?pageSize=1.5", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?pageSize=1e3", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?pageSize=1_0", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?pageSize=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?pageSize=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?pageSize=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=9007199254740991&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=4503599627370495&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-203/ledger?page=1&pageSize=9007199254740991", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=0&pageSize=9007199254740991", assert: {status: 200}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=4503599627370494&pageSize=2", assert: {status: 200}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=9007199254740990&pageSize=1", assert: {status: 200}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=-1&pageSize=0", assert: {status: 200}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=&pageSize=", assert: {status: 200}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&%70age=1&page%53ize=1", assert: {status: 200}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=invalid", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=1.5", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=1e3", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=1_0", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&pageSize=invalid", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&pageSize=1.5", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&pageSize=1e3", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&pageSize=1_0", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&pageSize=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&pageSize=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&pageSize=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=9007199254740991&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=4503599627370495&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/telemetry?deviceDbId=station-04&page=1&pageSize=9007199254740991", assert: {status: 400}}
 required_map:
   job_accepted: {schema: Job, required: [jobDbId, jobType, status]}
   job_completed: {schema: Job, required: [jobDbId, jobType, status]}
