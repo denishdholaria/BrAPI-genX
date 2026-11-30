@@ -1203,7 +1203,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def _telemetry_read(self):
         store = self.server.store
-        query = self._query()
+        # A scalar device, sensor, range, aggregate or pagination key cannot
+        # occur twice, even when a copy is blank or has an encoded key name.
+        values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        scalar = {"deviceDbId", "sensorDbId", "from", "to", "aggregation",
+                  "windowSeconds", "page", "pageSize"}
+        if any(len(found) > 1 for key, found in values.items()
+               if key in scalar):
+            return self._send_text(400, "duplicate Telemetry query parameter")
+        # Preserve singly blank keys as unspecified; leave unknown keys alone.
+        query = {key: found[0] for key, found in values.items()
+                 if found[0] != ""}
         device = query.get("deviceDbId") or ""
         if not device:
             return self._send_text(400, "missing deviceDbId")
