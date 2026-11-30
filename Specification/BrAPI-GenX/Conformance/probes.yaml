@@ -946,6 +946,37 @@ probes:
   - {method: GET, path: "/telemetry?deviceDbId=station-04&page=9007199254740991&pageSize=1", assert: {status: 400}}
   - {method: GET, path: "/telemetry?deviceDbId=station-04&page=4503599627370495&pageSize=2", assert: {status: 400}}
   - {method: GET, path: "/telemetry?deviceDbId=station-04&page=1&pageSize=9007199254740991", assert: {status: 400}}
+- id: L-40
+  tier: live
+  object: modelRegistry
+  title: Model pagination query normalization and exact integer grammar agree across references
+  procedure:
+  - Register and capture the complete original model before querying its filtered collection.
+  - Preserve valid negative-coordinate clamping, exact maximum-safe pageSize, percent-encoded names, explicit plus signs and unrelated repeated query keys.
+  - Reject underscored, non-ASCII, exponential, unsafe and overflowing page coordinates before returning rounded metadata.
+  expectation: Each valid query returns the captured model unchanged, and every invalid numeric query returns HTTP 400.
+  falsifier: A valid normalized query loses the original model, or an invalid pagination query succeeds.
+  calls:
+  - {method: POST, path: /models, body_fixture: live_model_submit, capture_model: true}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=-9007199254740992&pageSize=1", assert: {status: 200, collection_contains_created: models}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&pageSize=-9007199254740992", assert: {status: 200, collection_contains_created: models}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=-18446744073709551616&pageSize=1", assert: {status: 200, collection_contains_created: models}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=0&pageSize=9007199254740991", assert: {status: 200, collection_contains_created: models}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=%20%2B0%20&pageSize=%2B1", assert: {status: 200, collection_contains_created: models}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&%70age=0&page%53ize=1", assert: {status: 200, collection_contains_created: models}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=0&pageSize=1&unknown=one&unknown=two", assert: {status: 200, collection_contains_created: models}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=1_0", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&pageSize=1_0", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&pageSize=%D9%A1", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=1e3", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&pageSize=1e3", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&pageSize=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=4503599627370495&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=1&pageSize=9007199254740991", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&page=%00", assert: {status: 400}}
+  - {method: GET, path: "/models?modelDbId={modelDbId}&pageSize=%00", assert: {status: 400}}
 required_map:
   job_accepted: {schema: Job, required: [jobDbId, jobType, status]}
   job_completed: {schema: Job, required: [jobDbId, jobType, status]}

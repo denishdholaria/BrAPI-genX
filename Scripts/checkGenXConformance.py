@@ -3317,7 +3317,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 40)}
+    | {f"L-{number:02d}" for number in range(1, 41)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3529,6 +3529,32 @@ VARIABLE_TERM_SINGLE_VERSION_QUERY_STEPS = (
     {"method": "GET", "path": "/variable-terms/{variableDbId}?version={termVersion}&version={termVersion}", "assert": {"status": 400}},
     {"method": "GET", "path": "/variable-terms/{variableDbId}?version=&version={termVersion}", "assert": {"status": 400}},
     {"method": "GET", "path": "/variable-terms/{variableDbId}?version={termVersion}&%76ersion=other", "assert": {"status": 400}},
+)
+
+# L-40: stateful, exact cross-runtime Model Registry query compatibility.
+# A published and captured model identity prevents empty collections from
+# falsely satisfying positive query normalization or clamping requests.
+MODEL_QUERY_COMPATIBILITY_STEPS = (
+    {"method":"POST","path":"/models","body_fixture":"live_model_submit","capture_model": True},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=-9007199254740992&pageSize=1","assert":{"status":200,"collection_contains_created":"models"}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&pageSize=-9007199254740992","assert":{"status":200,"collection_contains_created":"models"}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=-18446744073709551616&pageSize=1","assert":{"status":200,"collection_contains_created":"models"}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=0&pageSize=9007199254740991","assert":{"status":200,"collection_contains_created":"models"}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=%20%2B0%20&pageSize=%2B1","assert":{"status":200,"collection_contains_created":"models"}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&%70age=0&page%53ize=1","assert":{"status":200,"collection_contains_created":"models"}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=0&pageSize=1&unknown=one&unknown=two","assert":{"status":200,"collection_contains_created":"models"}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&pageSize=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&pageSize=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&pageSize=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&pageSize=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=4503599627370495&pageSize=2","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=1&pageSize=9007199254740991","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&page=%00","assert":{"status":400}},
+    {"method":"GET","path":"/models?modelDbId={modelDbId}&pageSize=%00","assert":{"status":400}},
 )
 
 # Mission 203 L-39: exact bounded pagination corpus over all five
@@ -4198,6 +4224,12 @@ def validate_probe_manifest(probes):
                     raise ValueError(
                         "probe L-32: duplicate Variable Terms collection "
                         "query parameters must return HTTP 400"
+                    )
+            if probe_id == "L-40":
+                if calls != list(MODEL_QUERY_COMPATIBILITY_STEPS):
+                    raise ValueError(
+                        "probe L-40: exact stateful cross-runtime model query "
+                        "compatibility and normalization controls required"
                     )
             if probe_id == "L-39":
                 if calls != list(PYTHON_COLLECTION_PAGINATION_STEPS):

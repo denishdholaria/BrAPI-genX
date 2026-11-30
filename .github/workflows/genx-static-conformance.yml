@@ -293,6 +293,10 @@ jobs:
         run: python Scripts/test_telemetry_boundary_mutations.py
       - name: Test Telemetry time-window aggregation boundaries in isolated reference
         run: python Scripts/verify_telemetry_boundary_source_integrity.py --loopback
+      - name: Test fail-closed cross-runtime Model query compatibility manifest
+        run: python Scripts/test_model_query_compatibility_manifest.py
+      - name: Test consolidated query-surface compatibility in isolated Python reference
+        run: python Scripts/test_query_surface_compatibility_reference.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -497,6 +501,8 @@ jobs:
             run_check python Scripts/verify_filtered_collection_source_integrity.py --loopback
             run_check python Scripts/test_telemetry_boundary_mutations.py
             run_check python Scripts/verify_telemetry_boundary_source_integrity.py --loopback
+            run_check python Scripts/test_model_query_compatibility_manifest.py
+            run_check python Scripts/test_query_surface_compatibility_reference.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
@@ -602,6 +608,8 @@ jobs:
         run: python Scripts/verify_filtered_collection_source_integrity.py --server http://127.0.0.1:18080/genx/v1
       - name: Verify source-exact Telemetry time and aggregation boundaries
         run: python Scripts/verify_telemetry_boundary_source_integrity.py --server http://127.0.0.1:18080/genx/v1
+      - name: Verify Python Model query normalization through L-40
+        run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-40
       - name: Collect live conformance failure diagnostics
         if: failure()
         run: |
@@ -680,6 +688,10 @@ jobs:
         run: python Scripts/test_model_duplicate_query_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
       - name: Verify bounded Model Registry pagination in both references
         run: python Scripts/test_model_pagination_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
+      - name: Verify cross-runtime Model query compatibility through L-40
+        run: |
+          python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-40
+          python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --only L-40
       - name: Verify individual Model version selection in both references
         run: python Scripts/test_model_item_query_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
       - name: Verify TypeScript rejects duplicate Model version queries through L-37
