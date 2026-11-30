@@ -19,8 +19,8 @@ VALID_CASES = (
     (f"/jobs?page=0&pageSize={MAX_SAFE}", 0, MAX_SAFE),
     (f"/jobs?page=0&pageSize={MAX_SAFE - 1}", 0, MAX_SAFE - 1),
     (f"/jobs?page={MAX_SAFE - 1}&pageSize=1", MAX_SAFE - 1, 1),
-    (f"/jobs?page={(MAX_SAFE - 1) // 2}&pageSize=2",
-     (MAX_SAFE - 1) // 2, 2),
+    (f"/jobs?page={(MAX_SAFE - 3) // 2}&pageSize=2",
+     (MAX_SAFE - 3) // 2, 2),
 )
 # Inputs either exceed exact integer precision or exceed it after computing
 # the exclusive end of the requested slice.
@@ -28,7 +28,7 @@ INVALID_CASES = (
     f"/jobs?page={MAX_SAFE + 1}&pageSize=1",
     f"/jobs?page=0&pageSize={MAX_SAFE + 1}",
     f"/jobs?page={MAX_SAFE}&pageSize=1",
-    f"/jobs?page={(MAX_SAFE + 1) // 2}&pageSize=2",
+    f"/jobs?page={(MAX_SAFE - 1) // 2}&pageSize=2",
     f"/jobs?page=1&pageSize={MAX_SAFE}",
     f"/jobs?page=2&pageSize={MAX_SAFE}",
     "/jobs?page=18446744073709551616",
