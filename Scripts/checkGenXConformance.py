@@ -3233,7 +3233,24 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 29)}
+    | {f"L-{number:02d}" for number in range(1, 30)}
+)
+
+# Exact negative-query evidence registered in L-29. The Jobs status enum
+# and integer pagination contract are existing, published parameters.
+INVALID_JOB_LIST_QUERY_PATHS = (
+    "/jobs?status=NOT_A_STATE",
+    "/jobs?status=",
+    "/jobs?jobType=germplasm_search&status=NOT_A_STATE",
+    "/jobs?page=-1",
+    "/jobs?page=invalid",
+    "/jobs?page=1.5",
+    "/jobs?page=",
+    "/jobs?pageSize=0",
+    "/jobs?pageSize=-1",
+    "/jobs?pageSize=invalid",
+    "/jobs?pageSize=1.5",
+    "/jobs?pageSize=",
 )
 
 
@@ -3726,6 +3743,18 @@ def validate_probe_manifest(probes):
                         or calls[1].get("assert", {}).get("provenance_intact") is not True):
                     raise ValueError(
                         "probe L-07: original observation and provenance round-trip required"
+                    )
+            if probe_id == "L-29":
+                if (len(calls) != len(INVALID_JOB_LIST_QUERY_PATHS)
+                        or any(
+                            call.get("method") != "GET"
+                            or call.get("path") != expected
+                            or call.get("assert") != {"status": 400}
+                            for call, expected in zip(
+                                calls, INVALID_JOB_LIST_QUERY_PATHS))):
+                    raise ValueError(
+                        "probe L-29: unsupported status and malformed Jobs "
+                        "pagination must be rejected with HTTP 400"
                     )
             if probe_id == "L-25":
                 if (len(calls) != 12

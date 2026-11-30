@@ -73,6 +73,8 @@ DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
 LEDGER_TYPES = ("adjust", "move", "handoff", "production", "planting", "trade")
 
 SUPPORTED_JOB_TYPES = ("germplasm_search", "analysis", "inference")
+SUPPORTED_JOB_STATUSES = (
+    "SUBMITTED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED", "EXPIRED")
 TERMINAL = ("COMPLETED", "FAILED", "CANCELLED", "EXPIRED")
 
 GERMPLASM = [
@@ -697,18 +699,30 @@ class Handler(BaseHTTPRequestHandler):
 
     def _job_list(self):
         store = self.server.store
-        query = self._query()
+        # Preserve explicit empty query values, which do not satisfy the
+        # published lifecycle enum or integer pagination parameters.
+        query = {key: values[0] for key, values in
+                 parse_qs(urlparse(self.path).query, keep_blank_values=True).items()}
         with store.lock:
             jobs = sorted(store.jobs.values(), key=lambda j: j["jobDbId"])
+        if "status" in query and query["status"] not in SUPPORTED_JOB_STATUSES:
+            return self._send_text(400, "unsupported Job lifecycle status")
         if query.get("jobType"):
             jobs = [job for job in jobs if job["jobType"] == query["jobType"]]
         if query.get("status"):
             jobs = [job for job in jobs if job["status"] == query["status"]]
+        page_raw = query.get("page", "0")
+        size_raw = query.get("pageSize", str(max(len(jobs), 1)))
+        if (re.fullmatch(r"[0-9]+", page_raw) is None
+                or re.fullmatch(r"[0-9]+", size_raw) is None):
+            return self._send_text(400, "page and pageSize must be unsigned integers")
         try:
-            page = max(int(query.get("page", "0")), 0)
-            size = max(int(query.get("pageSize", str(max(len(jobs), 1)))), 1)
+            page = int(page_raw)
+            size = int(size_raw)
         except ValueError:
-            return self._send_text(400, "page and pageSize must be integers")
+            return self._send_text(400, "page and pageSize must be unsigned integers")
+        if size < 1:
+            return self._send_text(400, "pageSize must be positive")
         total = len(jobs)
         return self._send_json(200, envelope(
             data=jobs[page * size:(page + 1) * size],
