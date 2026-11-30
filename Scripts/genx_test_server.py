@@ -1035,7 +1035,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _matrix_list(self):
         store = self.server.store
-        query = self._query()
+        # Reject repeated decoded scalar keys before selecting a value.
+        # Empty copies and percent-encoded aliases are still duplicates.
+        values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        scalar = {"variantSetDbId", "format", "page", "pageSize"}
+        if any(len(found) > 1 for key, found in values.items()
+               if key in scalar):
+            return self._send_text(400, "duplicate Variant Matrix query parameter")
+        # Singly empty parameters remain unspecified, as before.
+        query = {key: found[0] for key, found in values.items()
+                 if found[0] != ""}
         with store.lock:
             records = [store.matrices[k] for k in store.matrix_order]
         for field in ("variantSetDbId", "format"):

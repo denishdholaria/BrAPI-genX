@@ -3317,7 +3317,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 33)}
+    | {f"L-{number:02d}" for number in range(1, 34)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3414,6 +3414,27 @@ DUPLICATE_VARIABLE_TERM_QUERY_PATHS = (
     "/variable-terms?pageSize=1&page%53ize=2",
 )
 
+
+# L-33: mandatory Variant Matrix collection scalar multiplicity cases.
+# No TypeScript reference collection handler is available for this object.
+DUPLICATE_MATRIX_LIST_QUERY_PATHS = (
+    "/variantmatrices?variantSetDbId=VS_1042&variantSetDbId=VS_9000",
+    "/variantmatrices?variantSetDbId=VS_1042&variantSetDbId=VS_1042",
+    "/variantmatrices?variantSetDbId=&variantSetDbId=VS_1042",
+    "/variantmatrices?variantSetDbId=VS_1042&variantSet%44bId=VS_9000",
+    "/variantmatrices?format=VCF&format=BCF",
+    "/variantmatrices?format=VCF&format=VCF",
+    "/variantmatrices?format=&format=VCF",
+    "/variantmatrices?format=VCF&%66ormat=BCF",
+    "/variantmatrices?page=0&page=1",
+    "/variantmatrices?page=0&page=0",
+    "/variantmatrices?page=&page=0",
+    "/variantmatrices?page=0&%70age=1",
+    "/variantmatrices?pageSize=1&pageSize=2",
+    "/variantmatrices?pageSize=1&pageSize=1",
+    "/variantmatrices?pageSize=&pageSize=1",
+    "/variantmatrices?pageSize=1&page%53ize=2",
+)
 
 # Mandatory stateful L-31 positive pagination request sequence.
 MODEL_PAGINATION_PROBE_STEPS = (
@@ -3959,6 +3980,18 @@ def validate_probe_manifest(probes):
                                 calls, DUPLICATE_VARIABLE_TERM_QUERY_PATHS))):
                     raise ValueError(
                         "probe L-32: duplicate Variable Terms collection "
+                        "query parameters must return HTTP 400"
+                    )
+            if probe_id == "L-33":
+                if (len(calls) != len(DUPLICATE_MATRIX_LIST_QUERY_PATHS)
+                        or any(
+                            call.get("method") != "GET"
+                            or call.get("path") != expected
+                            or call.get("assert") != {"status": 400}
+                            for call, expected in zip(
+                                calls, DUPLICATE_MATRIX_LIST_QUERY_PATHS))):
+                    raise ValueError(
+                        "probe L-33: duplicate Variant Matrix collection "
                         "query parameters must return HTTP 400"
                     )
             if probe_id == "L-31":
