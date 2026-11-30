@@ -936,7 +936,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def _model_list(self):
         store = self.server.store
-        query = self._query()
+        # Unlike _query(), keep all decoded values until multiplicity has been
+        # checked; this catches equal, conflicting and percent-encoded repeats.
+        query_values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        scalar = {"modelDbId", "status", "page", "pageSize"}
+        if any(len(values) > 1 for key, values in query_values.items()
+               if key in scalar):
+            return self._send_text(400, "duplicate Model Registry query parameter")
+        # Preserve prior behavior for singly occurring explicitly empty values:
+        # _query() previously omitted them, treating them as absent.
+        query = {key: values[0] for key, values in query_values.items()
+                 if values[0] != ""}
         with store.lock:
             models = [store.models[k] for k in store.model_order]
         for field in ("modelDbId", "status"):
