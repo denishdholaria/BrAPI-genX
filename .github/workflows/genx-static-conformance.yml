@@ -285,6 +285,10 @@ jobs:
         run: python Scripts/test_python_collection_pagination_manifest.py
       - name: Test exact bounded Python-only collection pagination on reference
         run: python Scripts/test_python_collection_pagination_reference.py
+      - name: Test filtered source-record validator corruption guards
+        run: python Scripts/test_filtered_collection_source_mutations.py
+      - name: Test filtered, paginated Matrix Package and Ledger sources in isolated reference
+        run: python Scripts/verify_filtered_collection_source_integrity.py --loopback
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -485,6 +489,8 @@ jobs:
             run_check python Scripts/test_variable_term_item_query_reference.py
             run_check python Scripts/test_python_collection_pagination_manifest.py
             run_check python Scripts/test_python_collection_pagination_reference.py
+            run_check python Scripts/test_filtered_collection_source_mutations.py
+            run_check python Scripts/verify_filtered_collection_source_integrity.py --loopback
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
@@ -586,6 +592,8 @@ jobs:
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-38
       - name: Verify Python-only collection pagination bounds through L-39
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-39
+      - name: Verify source-exact filtered and paginated Matrix FAIR and Ledger results
+        run: python Scripts/verify_filtered_collection_source_integrity.py --server http://127.0.0.1:18080/genx/v1
       - name: Collect live conformance failure diagnostics
         if: failure()
         run: |
