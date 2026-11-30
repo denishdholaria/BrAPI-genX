@@ -557,8 +557,8 @@ probes:
   title: Invalid Job list filters and pagination are rejected
   procedure:
   - GET the Jobs collection with unsupported lifecycle-status tokens, including an explicitly empty value and a combined jobType/status request.
-  - GET the Jobs collection with negative, fractional, nonnumeric and explicitly empty page or pageSize, plus a zero pageSize.
-  expectation: Every invalid query returns HTTP 400 without treating an unsupported enum as an empty successful result, silently clamping negative/zero pagination, or interpreting malformed numeric tokens as valid page coordinates.
+  - GET the Jobs collection with negative, fractional, nonnumeric and explicitly empty page or pageSize, a zero pageSize, unsafe large integers and a pagination slice offset beyond the exact integer range.
+  expectation: Every invalid query returns HTTP 400 without treating an unsupported enum as an empty successful result, silently clamping negative/zero pagination, rounding unsafe large integers, overflowing a slice offset, or interpreting malformed numeric tokens as valid page coordinates.
   falsifier: Any registered invalid query returns a successful response or fails to return HTTP 400.
   calls:
   - {method: GET, path: "/jobs?status=NOT_A_STATE", assert: {status: 400}}
@@ -573,6 +573,25 @@ probes:
   - {method: GET, path: "/jobs?pageSize=invalid", assert: {status: 400}}
   - {method: GET, path: "/jobs?pageSize=1.5", assert: {status: 400}}
   - {method: GET, path: "/jobs?pageSize=", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=9007199254740992", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=18446744073709551616", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=9007199254740991&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=4503599627370495&pageSize=3", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=2&pageSize=9007199254740991", assert: {status: 400}}
+- id: L-30
+  tier: live
+  object: jobs
+  title: Large safe Jobs pagination integers round-trip without loss
+  procedure:
+  - Request a valid, near-maximum page index with pageSize 1; verify its exact currentPage metadata, empty out-of-range slice and consistent total-page count.
+  - Request page 0 with the maximum exactly represented pageSize; verify the exact size echo and the complete, schema-valid first-page slice.
+  expectation: Large but exactly representable pagination values round-trip in JSON without rounding, integer metadata and complete pagination arithmetic; oversize numeric values or slice-offset overflow are rejected separately by L-29.
+  falsifier: Incorrect numeric echoes, rounding, missing pagination metadata, exposed expired results, truncated first-page data or incorrect count arithmetic.
+  calls:
+  - {method: GET, path: "/jobs?page=9007199254740990&pageSize=1", assert: {status: 200, job_numeric_pagination: {currentPage: 9007199254740990, pageSize: 1}}}
+  - {method: GET, path: "/jobs?page=0&pageSize=9007199254740991", assert: {status: 200, job_numeric_pagination: {currentPage: 0, pageSize: 9007199254740991}}}
 required_map:
   job_accepted: {schema: Job, required: [jobDbId, jobType, status]}
   job_completed: {schema: Job, required: [jobDbId, jobType, status]}
