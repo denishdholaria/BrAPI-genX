@@ -89,6 +89,18 @@ def main():
          originals, 0, MAX_SAFE, 3),
         (f"/models?modelDbId={model_id}&page={(MAX_SAFE - 3) // 2}&pageSize=2",
          [], (MAX_SAFE - 3) // 2, 2, 3),
+        (f"/models?modelDbId={model_id}&page=-9007199254740992&pageSize=2",
+         originals[:2], 0, 2, 3),
+        (f"/models?modelDbId={model_id}&page=-18446744073709551616&pageSize=2",
+         originals[:2], 0, 2, 3),
+        (f"/models?modelDbId={model_id}&pageSize=-9007199254740992",
+         originals[:1], 0, 1, 3),
+        (f"/models?modelDbId={model_id}&pageSize=-18446744073709551616",
+         originals[:1], 0, 1, 3),
+        (f"/models?modelDbId={model_id}&page=%20%2B0%20&pageSize=%2B2",
+         originals[:2], 0, 2, 3),
+        (f"/models?modelDbId={model_id}&page=0&pageSize=2&unused=a&unused=b",
+         originals[:2], 0, 2, 3),
     )
     invalid = (
         f"/models?modelDbId={model_id}&page=invalid",
@@ -96,6 +108,14 @@ def main():
         f"/models?modelDbId={model_id}&page={MAX_SAFE}&pageSize=1",
         f"/models?modelDbId={model_id}&pageSize={MAX_SAFE + 1}",
         f"/models?modelDbId={model_id}&page=1&pageSize={MAX_SAFE}",
+        f"/models?modelDbId={model_id}&page=1_0",
+        f"/models?modelDbId={model_id}&pageSize=1_0",
+        f"/models?modelDbId={model_id}&page=%D9%A1",
+        f"/models?modelDbId={model_id}&pageSize=%D9%A1",
+        f"/models?modelDbId={model_id}&page=1e3",
+        f"/models?modelDbId={model_id}&pageSize=1e3",
+        f"/models?modelDbId={model_id}&page=%00",
+        f"/models?modelDbId={model_id}&pageSize=%00",
     )
     for server in (args.a, args.b):
         for artifact in (*originals, unrelated):

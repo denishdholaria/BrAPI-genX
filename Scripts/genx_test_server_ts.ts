@@ -398,8 +398,12 @@ const server = Bun.serve({
       const parsePage = (raw: string | null, fallback: number, minimum: number): number | null => {
         if (raw === null || raw === "") return fallback;
         if (!/^\s*[+-]?[0-9]+\s*$/.test(raw)) return null;
-        const value = Number(raw);
-        return Number.isSafeInteger(value) ? Math.max(value, minimum) : null;
+        // Preserve Python's clamp-before-bounds semantics even for very
+        // large negative coordinates. Number() would first round them and
+        // reject them inconsistently with the Python reference.
+        const value = BigInt(raw.trim());
+        if (value < BigInt(minimum)) return minimum;
+        return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : null;
       };
       const page = parsePage(url.searchParams.get("page"), 0, 0);
       const size = parsePage(url.searchParams.get("pageSize"), 1000, 1);

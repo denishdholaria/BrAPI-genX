@@ -992,15 +992,12 @@ class Handler(BaseHTTPRequestHandler):
         for field in ("modelDbId", "status"):
             if query.get(field):
                 models = [m for m in models if m.get(field) == query[field]]
+        # Share the exact wire-integer grammar and bounded slice semantics
+        # already enforced by the five Python-only reference collections.
         try:
-            page = max(int(query.get("page", "0")), 0)
-            size = max(int(query.get("pageSize", "1000")), 1)
-        except ValueError:
-            return self._send_text(400, "page and pageSize must be integers")
-        # Keep the exclusive slice end exactly representable in both runtimes.
-        if (page > MAX_SAFE_JOB_PAGE_INTEGER or size > MAX_SAFE_JOB_PAGE_INTEGER
-                or (page + 1) * size > MAX_SAFE_JOB_PAGE_INTEGER):
-            return self._send_text(400, "Model Registry pagination exceeds exact integer range")
+            page, size = parse_bounded_collection_pagination(query)
+        except ValueError as exc:
+            return self._send_text(400, str(exc))
         total_pages = (len(models) + size - 1) // size if models else 0
         return self._send_json(200, envelope(
             data=models[page * size:(page + 1) * size],
