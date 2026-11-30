@@ -3260,6 +3260,27 @@ INVALID_JOB_LIST_QUERY_PATHS = (
     "/jobs?page=2&pageSize=9007199254740991",
 )
 
+# Experimental reference profile: scalar Jobs query keys occur at most once.
+# Equal, conflicting, empty and percent-encoded duplicate values all reject.
+DUPLICATE_JOB_LIST_QUERY_PATHS = (
+    "/jobs?status=COMPLETED&status=EXPIRED",
+    "/jobs?status=COMPLETED&status=COMPLETED",
+    "/jobs?jobType=analysis&jobType=germplasm_search",
+    "/jobs?jobType=analysis&jobType=analysis",
+    "/jobs?page=0&page=1",
+    "/jobs?page=0&page=0",
+    "/jobs?pageSize=1&pageSize=2",
+    "/jobs?pageSize=1&pageSize=1",
+    "/jobs?status=EXPIRED&%73tatus=COMPLETED",
+    "/jobs?%70age=0&page=1",
+    "/jobs?pageSize=1&page%53ize=1",
+    "/jobs?job%54ype=analysis&jobType=inference",
+    "/jobs?page=0&page=",
+    "/jobs?jobType=&jobType=analysis",
+    "/jobs?pageSize=1&pageSize=",
+)
+INVALID_JOB_LIST_QUERY_PATHS += DUPLICATE_JOB_LIST_QUERY_PATHS
+
 
 
 
@@ -3760,8 +3781,8 @@ def validate_probe_manifest(probes):
                             for call, expected in zip(
                                 calls, INVALID_JOB_LIST_QUERY_PATHS))):
                     raise ValueError(
-                        "probe L-29: unsupported status and malformed Jobs "
-                        "pagination must be rejected with HTTP 400"
+                        "probe L-29: invalid or duplicated Jobs query "
+                        "parameters must be rejected with HTTP 400"
                     )
             if probe_id == "L-25":
                 if (len(calls) != 12
