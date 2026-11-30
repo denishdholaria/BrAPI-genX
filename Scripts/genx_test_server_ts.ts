@@ -30,6 +30,9 @@ const PROFILE = args.profile ?? "genx";
 const DELAY = parseFloat(args.delay ?? "1.0");
 
 const SUPPORTED_JOB_TYPES = ["germplasm_search", "analysis", "inference"];
+const SUPPORTED_JOB_STATUSES = new Set([
+  "SUBMITTED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED", "EXPIRED",
+]);
 const TERMINAL = new Set(["COMPLETED", "FAILED", "CANCELLED", "EXPIRED"]);
 const MODEL_ID_RE = /^[^:/]+:model:[^:/]+$/;
 const DIGEST_RE = /^[0-9a-f]{64}$/;
@@ -230,11 +233,19 @@ const server = Bun.serve({
       let all = [...jobs.values()].sort((a, b) => (a.jobDbId < b.jobDbId ? -1 : 1));
       const jobType = url.searchParams.get("jobType");
       const status = url.searchParams.get("status");
+      if (status !== null && !SUPPORTED_JOB_STATUSES.has(status)) {
+        return text(400, "unsupported Job lifecycle status");
+      }
       if (jobType) all = all.filter((job) => job.jobType === jobType);
       if (status) all = all.filter((job) => job.status === status);
-      const page = Number(url.searchParams.get("page") ?? "0");
-      const size = Number(url.searchParams.get("pageSize") ?? Math.max(all.length, 1));
-      if (!Number.isInteger(page) || page < 0 || !Number.isInteger(size) || size < 1) {
+      const pageRaw = url.searchParams.get("page") ?? "0";
+      const sizeRaw = url.searchParams.get("pageSize") ?? String(Math.max(all.length, 1));
+      if (!/^[0-9]+$/.test(pageRaw) || !/^[0-9]+$/.test(sizeRaw)) {
+        return text(400, "page and pageSize must be unsigned integers");
+      }
+      const page = Number(pageRaw);
+      const size = Number(sizeRaw);
+      if (!Number.isSafeInteger(page) || !Number.isSafeInteger(size) || size < 1) {
         return text(400, "page and pageSize must be nonnegative/positive integers");
       }
       const total = all.length;
