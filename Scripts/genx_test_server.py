@@ -1116,7 +1116,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _package_list(self):
         store = self.server.store
-        query = self._query()
+        # Check decoded scalar multiplicity before selecting a filter or page.
+        # Equal, empty and encoded-name duplicates are all ambiguous.
+        values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        scalar = {"accessRights", "license", "page", "pageSize"}
+        if any(len(found) > 1 for key, found in values.items()
+               if key in scalar):
+            return self._send_text(400, "duplicate FAIR Package query parameter")
+        # As before, one explicitly empty key is treated as unspecified.
+        query = {key: found[0] for key, found in values.items()
+                 if found[0] != ""}
         with store.lock:
             records = [store.packages[k] for k in store.package_order]
         for field in ("accessRights", "license"):
