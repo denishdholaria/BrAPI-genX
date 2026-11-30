@@ -75,6 +75,8 @@ LEDGER_TYPES = ("adjust", "move", "handoff", "production", "planting", "trade")
 SUPPORTED_JOB_TYPES = ("germplasm_search", "analysis", "inference")
 SUPPORTED_JOB_STATUSES = (
     "SUBMITTED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED", "EXPIRED")
+# JSON integer precision shared with the independent TypeScript reference.
+MAX_SAFE_JOB_PAGE_INTEGER = (1 << 53) - 1
 TERMINAL = ("COMPLETED", "FAILED", "CANCELLED", "EXPIRED")
 
 GERMPLASM = [
@@ -723,6 +725,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_text(400, "page and pageSize must be unsigned integers")
         if size < 1:
             return self._send_text(400, "pageSize must be positive")
+        # Prevent loss of numeric precision across JSON/JavaScript runtimes.
+        # Include the exclusive slice end, not merely individual parameters.
+        if (page > MAX_SAFE_JOB_PAGE_INTEGER
+                or size > MAX_SAFE_JOB_PAGE_INTEGER
+                or (page + 1) * size > MAX_SAFE_JOB_PAGE_INTEGER):
+            return self._send_text(400, "Jobs pagination exceeds exact integer range")
         total = len(jobs)
         return self._send_json(200, envelope(
             data=jobs[page * size:(page + 1) * size],

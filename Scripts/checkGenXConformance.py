@@ -3251,6 +3251,13 @@ INVALID_JOB_LIST_QUERY_PATHS = (
     "/jobs?pageSize=invalid",
     "/jobs?pageSize=1.5",
     "/jobs?pageSize=",
+    "/jobs?page=9007199254740992",
+    "/jobs?pageSize=9007199254740992",
+    "/jobs?page=18446744073709551616",
+    "/jobs?pageSize=18446744073709551616",
+    "/jobs?page=9007199254740991&pageSize=1",
+    "/jobs?page=4503599627370495&pageSize=3",
+    "/jobs?page=2&pageSize=9007199254740991",
 )
 
 

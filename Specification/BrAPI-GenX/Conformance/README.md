@@ -1724,3 +1724,27 @@ and zero cases enforce the existing experimental Jobs reference
 profile's zero-based, positive-size pagination interpretation.
 
 See [Mission 192 assessment](../../../docs/assessment/BRAPI-GENX-MISSION-192-JOB-QUERY-VALIDATION.md).
+
+
+## Exact Jobs pagination integers across reference runtimes (Mission 193)
+
+L-29 now rejects `GET /jobs` requests with `page` or
+`pageSize` exceeding 9,007,199,254,740,991, and requests whose
+exclusive slice end `(page + 1) × pageSize` exceeds this exact integer
+range. Both Python and TypeScript reference servers enforce the same
+limit, eliminating silent numeric rounding and slice-index overflow.
+
+Large *valid* near-boundary pagination tests are deliberately kept
+out of public live conformance. The independent-runtime workflow
+instead runs `Scripts/test_job_numeric_precision_reference.py`
+only against the project-owned, finite in-memory servers; it checks
+exact integer metadata and slice arithmetic at the safe boundary.
+The existing L-29 mutation suite protects every new invalid request
+and expected HTTP 400 response.
+
+This is an experimental reference/conformance-profile interoperability
+guard, not a newly published numeric maximum for the official shared
+BrAPI pagination schema. No Job lifecycle, authorization or wire-schema
+policy is changed.
+
+See [Mission 193 assessment](../../../docs/assessment/BRAPI-GENX-MISSION-193-JOB-PAGINATION-NUMERIC-INTEGRITY.md).

@@ -248,6 +248,10 @@ const server = Bun.serve({
       if (!Number.isSafeInteger(page) || !Number.isSafeInteger(size) || size < 1) {
         return text(400, "page and pageSize must be nonnegative/positive integers");
       }
+      // The exclusive slice end must also remain exactly representable.
+      if (!Number.isSafeInteger((page + 1) * size)) {
+        return text(400, "Jobs pagination exceeds exact integer range");
+      }
       const total = all.length;
       const totalPages = Math.max(1, Math.ceil(total / size));
       return json(200, {
