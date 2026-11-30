@@ -92,7 +92,7 @@ class SelectedProbeTests(unittest.TestCase):
 
     def test_unfiltered_run_still_allows_live_probe_skips(self):
         # Isolate outcome policy without rerunning the full static suite here.
-        self.assertEqual(0, selected_probe_exit_code(0, 28, False))
+        self.assertEqual(0, selected_probe_exit_code(0, 29, False))
         self.assertEqual(0, selected_probe_exit_code(0, 0, True))
         self.assertEqual(1, selected_probe_exit_code(0, 1, True))
         self.assertEqual(1, selected_probe_exit_code(1, 0, False))
@@ -113,7 +113,7 @@ class RegistryIntegrityTests(unittest.TestCase):
 
     def test_checked_in_registry_has_required_static_and_live_baseline(self):
         self.assertIsNone(validate_probe_manifest(self.probes))
-        self.assertEqual(49, len(self.probes))
+        self.assertEqual(50, len(self.probes))
 
     def test_missing_static_probe_fails(self):
         error = self.mutate(lambda x: x.__setitem__(slice(None), [
