@@ -699,7 +699,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _job_list(self):
         store = self.server.store
-        query = self._query()
+        # Preserve explicit empty query values, which do not satisfy the
+        # published lifecycle enum or integer pagination parameters.
+        query = {key: values[0] for key, values in
+                 parse_qs(urlparse(self.path).query, keep_blank_values=True).items()}
         with store.lock:
             jobs = sorted(store.jobs.values(), key=lambda j: j["jobDbId"])
         if "status" in query and query["status"] not in SUPPORTED_JOB_STATUSES:
