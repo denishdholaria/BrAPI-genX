@@ -551,6 +551,28 @@ probes:
   - {method: POST, path: /telemetry, body_fixture: live_telemetry_batch, capture_telemetry: true, assert: {telemetry_counts: {appended: 3, replayed: 0}, telemetry_no_conflicts: true}}
   - {method: GET, path: "/telemetry?deviceDbId={telemetry_device}&page=0&pageSize=2", assert: {data_length: 2, total_count: 3, telemetry_page_slice: true}}
   - {method: GET, path: "/telemetry?deviceDbId={telemetry_device}&page=1&pageSize=2", assert: {data_length: 1, total_count: 3, telemetry_page_slice: true}}
+- id: L-29
+  tier: live
+  object: jobs
+  title: Invalid Job list filters and pagination are rejected
+  procedure:
+  - GET the Jobs collection with unsupported lifecycle-status tokens, including an explicitly empty value and a combined jobType/status request.
+  - GET the Jobs collection with negative, fractional, nonnumeric and explicitly empty page or pageSize, plus a zero pageSize.
+  expectation: Every invalid query returns HTTP 400 without treating an unsupported enum as an empty successful result, silently clamping negative/zero pagination, or interpreting malformed numeric tokens as valid page coordinates.
+  falsifier: Any registered invalid query returns a successful response or fails to return HTTP 400.
+  calls:
+  - {method: GET, path: "/jobs?status=NOT_A_STATE", assert: {status: 400}}
+  - {method: GET, path: "/jobs?status=", assert: {status: 400}}
+  - {method: GET, path: "/jobs?jobType=germplasm_search&status=NOT_A_STATE", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=-1", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=invalid", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=1.5", assert: {status: 400}}
+  - {method: GET, path: "/jobs?page=", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=0", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=-1", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=invalid", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=1.5", assert: {status: 400}}
+  - {method: GET, path: "/jobs?pageSize=", assert: {status: 400}}
 required_map:
   job_accepted: {schema: Job, required: [jobDbId, jobType, status]}
   job_completed: {schema: Job, required: [jobDbId, jobType, status]}
