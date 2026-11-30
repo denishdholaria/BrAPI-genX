@@ -1,0 +1,128 @@
+schemaVersion: 1
+recordType: genx-security-boundary-candidate
+decisionId: D-22
+status: draft-not-authorized
+evidenceClass: proposed-security-test-plan
+runtimeProof: absent
+externalConformance: absent
+normativeChange: false
+ownerDecisionRequired: true
+baselineCommit: 418f7d088095195e61816e3c523d69dbeebf8101
+sourceReferences:
+  - Specification/BrAPI-GenX/DECISIONS.md
+  - Specification/BrAPI-GenX/Core/ServerInfoV3/CAPABILITY-NEGOTIATION.md
+  - Specification/BrAPI-GenX/Core/ServerInfoV3/Schemas/ServerInfoV3.yaml
+  - docs/governance/BRAPI-GENX-CLUSTER-1-APPROVED-DECISIONS.md
+  - Scripts/genx_test_server.py
+caseSemantics: "Expected outcomes are proposals, not observed HTTP responses or conformance results."
+scenarios:
+  - id: AUTH-01
+    dimension: authentication
+    condition: "missing credentials on protected operation"
+    candidateExpectedOutcome: reject-invalid-authentication
+    basis: D-22
+  - id: AUTH-02
+    dimension: authentication
+    condition: "expired credential on protected operation"
+    candidateExpectedOutcome: reject-invalid-authentication
+    basis: D-22
+  - id: AUTH-03
+    dimension: authentication
+    condition: "untrusted issuer or audience"
+    candidateExpectedOutcome: reject-invalid-authentication
+    basis: D-22
+  - id: AUTH-04
+    dimension: authentication
+    condition: "invalid signature or wrong algorithm profile"
+    candidateExpectedOutcome: reject-invalid-authentication
+    basis: D-22
+  - id: AUTH-05
+    dimension: identity
+    condition: "missing tenant membership in otherwise valid credential"
+    candidateExpectedOutcome: deny-without-disclosure
+    basis: D-22
+  - id: AUTH-06
+    dimension: identity
+    condition: "client-supplied tenant or actor header disagrees with trusted context"
+    candidateExpectedOutcome: no-identity-header-trust
+    basis: D-22
+  - id: AUTH-07
+    dimension: identity
+    condition: "same user belongs to multiple organizations"
+    candidateExpectedOutcome: require-explicit-tenant-selection
+    basis: D-22
+  - id: AUTH-08
+    dimension: tenancy
+    condition: "organization A principal requests organization B record"
+    candidateExpectedOutcome: deny-without-disclosure
+    basis: D-22
+  - id: AUTH-09
+    dimension: tenancy
+    condition: "same numeric record identifier in two organizations"
+    candidateExpectedOutcome: isolate-by-tenant
+    basis: D-22
+  - id: AUTH-10
+    dimension: tenancy
+    condition: "cross-organization collection count or page"
+    candidateExpectedOutcome: deny-cross-tenant-data
+    basis: D-22
+  - id: AUTH-11
+    dimension: authorization
+    condition: "valid token with required scope but no organization membership"
+    candidateExpectedOutcome: deny-without-disclosure
+    basis: D-22
+  - id: AUTH-12
+    dimension: authorization
+    condition: "organization member without operation permission"
+    candidateExpectedOutcome: deny-without-disclosure
+    basis: D-22
+  - id: AUTH-13
+    dimension: authorization
+    condition: "operation permission but no object-level permission"
+    candidateExpectedOutcome: deny-without-disclosure
+    basis: D-22
+  - id: AUTH-14
+    dimension: authorization
+    condition: "membership or role revoked after credential issuance"
+    candidateExpectedOutcome: recheck-current-authority
+    basis: D-22
+  - id: AUTH-15
+    dimension: delegation
+    condition: "service calls on behalf of user without explicit actor binding"
+    candidateExpectedOutcome: require-explicit-delegation
+    basis: D-22
+  - id: AUTH-16
+    dimension: advertisement
+    condition: "capability scope absent, blank or duplicated"
+    candidateExpectedOutcome: no-permission-inference
+    basis: D-22
+  - id: AUTH-17
+    dimension: advertisement
+    condition: "authentication profile none or missing oidc"
+    candidateExpectedOutcome: no-security-proof-from-advertisement
+    basis: D-22
+  - id: AUTH-18
+    dimension: advertisement
+    condition: "issued identity scopes differ from capability required scopes"
+    candidateExpectedOutcome: require-explicit-scope-mapping
+    basis: D-22
+  - id: AUTH-19
+    dimension: replay
+    condition: "stored result requested after operation or result permission revoked"
+    candidateExpectedOutcome: fresh-operation-and-result-authorization
+    basis: D-24
+  - id: AUTH-20
+    dimension: replay
+    condition: "same idempotency key across different tenants and principals"
+    candidateExpectedOutcome: no-cross-namespace-disclosure
+    basis: D-24
+  - id: AUTH-21
+    dimension: replay
+    condition: "caller possesses a key but is not authorized for its result"
+    candidateExpectedOutcome: key-is-not-access-grant
+    basis: D-24
+  - id: AUTH-22
+    dimension: replay
+    condition: "stored response is expired or withheld while replay attempted"
+    candidateExpectedOutcome: no-unauthorized-result-disclosure
+    basis: D-24
