@@ -8,6 +8,8 @@ on:
       - 'src/brapi_genx/idempotency.py'
       - 'migrations/0001_idempotency_state.sql'
       - 'tests/test_idempotency_postgres.py'
+      - 'Scripts/idempotency/store.ts'
+      - 'Scripts/idempotency/store.test.ts'
       - '.github/workflows/genx-persistent-idempotency.yml'
   pull_request:
     paths:
@@ -16,6 +18,8 @@ on:
       - 'src/brapi_genx/idempotency.py'
       - 'migrations/0001_idempotency_state.sql'
       - 'tests/test_idempotency_postgres.py'
+      - 'Scripts/idempotency/store.ts'
+      - 'Scripts/idempotency/store.test.ts'
       - '.github/workflows/genx-persistent-idempotency.yml'
   workflow_dispatch:
 
@@ -55,3 +59,11 @@ jobs:
         run: python -m pytest tests/test_idempotency_postgres.py -q
       - name: Verify independent process claims and application restart readback
         run: python Scripts/verify_idempotency_multiprocess.py --disposable-db
+      - name: Set up Bun for shared TypeScript store regression
+        uses: oven-sh/setup-bun@v2
+      - name: Install TypeScript PostgreSQL dependencies
+        working-directory: Scripts/idempotency
+        run: bun install --frozen-lockfile
+      - name: Verify TypeScript shared-store response expiry and tombstone lifecycle
+        working-directory: Scripts/idempotency
+        run: bun test store.test.ts
