@@ -1552,6 +1552,52 @@ def replay_collection_problem(status, payload, original, expected_id, identity_f
     return None
 
 
+def model_pagination_slice_problem(status, payload, originals, path):
+    """Verify exact model versions and metadata against three original records."""
+    if status != 200 or not isinstance(payload, dict):
+        return f"unexpected Model Registry HTTP status {status}"
+    if (not isinstance(originals, list) or len(originals) != 3
+            or any(not isinstance(row, dict) for row in originals)
+            or len({row.get("modelVersion") for row in originals}) != 3):
+        return "three distinct original model versions were not captured"
+    query = parse_qs(urlsplit(path).query, keep_blank_values=True)
+    if (len(query.get("modelDbId", [])) != 1
+            or query["modelDbId"][0] != originals[0].get("modelDbId")):
+        return "requested model identity differs from submitted versions"
+    try:
+        page = max(int(query.get("page", ["0"])[0] or "0"), 0)
+        size = max(int(query.get("pageSize", ["1000"])[0] or "1000"), 1)
+    except (ValueError, IndexError):
+        return "invalid model page query"
+    status_filter = query.get("status", [None])[0]
+    matched = [record for record in originals
+               if status_filter is None or record.get("status") == status_filter]
+    expected = matched[page * size:(page + 1) * size]
+    result = payload.get("result")
+    rows = result.get("data") if isinstance(result, dict) else None
+    metadata = payload.get("metadata")
+    pagination = metadata.get("pagination") if isinstance(metadata, dict) else None
+    if not isinstance(rows, list) or not isinstance(pagination, dict):
+        return "model pagination result or metadata missing"
+    names = ("currentPage", "pageSize", "totalCount", "totalPages")
+    if any(type(pagination.get(name)) is not int for name in names):
+        return "model pagination fields are not exact integers"
+    wanted = (page, size, len(matched),
+              (len(matched) + size - 1) // size if matched else 0)
+    if tuple(pagination[name] for name in names) != wanted:
+        return f"model pagination metadata mismatch: {pagination!r}"
+    if len(rows) != len(expected):
+        return "incorrect model page row count"
+    if any(not isinstance(row, dict) for row in rows):
+        return "malformed model page record"
+    if len({(row.get("modelDbId"), row.get("modelVersion")) for row in rows}) != len(rows):
+        return "duplicate model versions on page"
+    for index, (row, original) in enumerate(zip(rows, expected)):
+        if any(k not in row or row[k] != v for k, v in original.items()):
+            return f"model page row {index} differs from submitted source"
+    return None
+
+
 def run_live_probe(server, probe, ctx, results, token, expired_job):
     conformance_dir = ctx["conformance_dir"]
     calls = probe.get("calls", [])
@@ -1571,6 +1617,9 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
         ctx["live_lot"] = None
         ctx["live_ledger"] = None
         ctx["live_ledger_body"] = None
+    if any(s.get("body_fixture", "").startswith("live_model_page_v") for s in calls):
+        ctx["live_model_page_id"] = None
+        ctx["live_model_page_originals"] = []
     if any(s.get("capture_model") for s in calls):
         ctx["live_model_id"] = None
         ctx["live_model"] = None
@@ -1668,6 +1717,18 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
                 if not ctx.get("live_model_id"):
                     ctx["live_model_id"] = f"test-authority:model:{uuid.uuid4().hex[:8]}"
                 body["modelDbId"] = ctx["live_model_id"]
+            elif fixture in ("live_model_page_v1", "live_model_page_v2",
+                             "live_model_page_v3"):
+                body = load_json(
+                    os.path.join(conformance_dir, "fixtures", "model_submit.json")
+                )
+                if ctx.get("live_model_page_id") is None:
+                    ctx["live_model_page_id"] = (
+                        f"test-authority:model:page-{uuid.uuid4().hex[:10]}")
+                body["modelDbId"] = ctx["live_model_page_id"]
+                body["modelVersion"] = fixture.rsplit("v", 1)[1]
+                body["status"] = ("deprecated" if fixture.endswith("v2")
+                                  else "active")
             elif fixture == "live_model_conflict":
                 body = load_json(
                     os.path.join(conformance_dir, "fixtures", "model_submit_conflict.json")
@@ -1801,6 +1862,14 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
                                     quote(baseline["variableDbId"], safe=":"))
                 path = path.replace("{termVersion}",
                                     quote(baseline["version"], safe=""))
+            if "{modelPageDbId}" in path:
+                model_page_id = ctx.get("live_model_page_id")
+                if not isinstance(model_page_id, str) or not model_page_id:
+                    return results.report(
+                        probe["id"], probe["title"], "FAIL",
+                        "no paginated original model identity captured")
+                path = path.replace("{modelPageDbId}",
+                                    quote(model_page_id, safe=":"))
             if "{modelDbId}" in path or "{modelVersion}" in path:
                 baseline = ctx.get("live_model_baseline")
                 if (not baseline or len(baseline) != 3
@@ -2007,6 +2076,14 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
                     )
                 seen = payload["result"]
                 ctx["live_ledger"] = (seen.get("seedLotDbId"), seen.get("entryDbId"))
+            if fixture in ("live_model_page_v1", "live_model_page_v2",
+                           "live_model_page_v3"):
+                problem = submitted_record_problem(payload, body)
+                if status != 200 or problem:
+                    return results.report(
+                        probe["id"], probe["title"], "FAIL",
+                        "paginated model publication: " + (problem or f"HTTP {status}"))
+                ctx["live_model_page_originals"].append(copy.deepcopy(body))
             if step.get("capture_model"):
                 if status not in (200, 202):
                     return results.report(
@@ -2974,6 +3051,13 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
                         probe["id"], probe["title"], "FAIL",
                         "telemetry window partition omitted a submitted minute"
                     )
+            if assertion.get("model_pagination_slice"):
+                problem = model_pagination_slice_problem(
+                    status, payload, ctx.get("live_model_page_originals"), path)
+                if problem:
+                    return results.report(
+                        probe["id"], probe["title"], "FAIL",
+                        "Model Registry pagination: " + problem)
             if assertion.get("telemetry_page_slice"):
                 # L-28 must traverse both pages, retaining every submitted field.
                 # Derive the expected slice from the actual requested page.
@@ -3233,7 +3317,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 31)}
+    | {f"L-{number:02d}" for number in range(1, 32)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3305,6 +3389,26 @@ DUPLICATE_MODEL_LIST_QUERY_PATHS = (
 
 
 
+# Mandatory stateful L-31 positive pagination request sequence.
+MODEL_PAGINATION_PROBE_STEPS = (
+    ("POST", "/models", "live_model_page_v1", {"status": 200}),
+    ("POST", "/models", "live_model_page_v2", {"status": 200}),
+    ("POST", "/models", "live_model_page_v3", {"status": 200}),
+    ("GET", "/models?modelDbId={modelPageDbId}&page=0&pageSize=2", None,
+     {"status": 200, "model_pagination_slice": True}),
+    ("GET", "/models?modelDbId={modelPageDbId}&page=1&pageSize=2", None,
+     {"status": 200, "model_pagination_slice": True}),
+    ("GET", "/models?modelDbId={modelPageDbId}&page=4&pageSize=2", None,
+     {"status": 200, "model_pagination_slice": True}),
+    ("GET", "/models?modelDbId={modelPageDbId}&status=active&page=1&pageSize=1",
+     None, {"status": 200, "model_pagination_slice": True}),
+    ("GET", "/models?modelDbId={modelPageDbId}&status=revoked&page=0&pageSize=2",
+     None, {"status": 200, "model_pagination_slice": True}),
+    ("GET", "/models?modelDbId={modelPageDbId}", None,
+     {"status": 200, "model_pagination_slice": True}),
+)
+
+
 # The live probe runner formerly ignored unrecognized call directives and
 # unknown fixture names. Both could silently change which request was sent.
 LIVE_BOOLEAN_DIRECTIVES = frozenset({
@@ -3321,6 +3425,7 @@ LIVE_BODY_FIXTURES = frozenset({
     "live_provenanced_submit", "live_term_submit", "live_term_conflict",
     "live_ledger_submit", "live_ledger_conflict", "live_model_submit",
     "live_model_conflict", "live_model_revoked", "live_model_deprecated",
+    "live_model_page_v1", "live_model_page_v2", "live_model_page_v3",
     "live_matrix_submit", "live_matrix_conflict", "live_package_submit",
     "live_package_conflict", "live_package_embargoed",
     "live_telemetry_batch", "live_telemetry_conflict",
@@ -3384,6 +3489,7 @@ LIVE_BOOLEAN_ASSERTIONS = frozenset({
     "same_package", "unchanged_model_digest", "unchanged_matrix_digest",
     "telemetry_original_intact", "telemetry_window_partitions",
     "telemetry_page_slice", "telemetry_no_conflicts",
+    "model_pagination_slice",
     "deprecated_inference_completed",
     "unchanged_package_license", "unchanged_term_record", "ledger_original_intact",
     "term_replay_single_version", "matrix_replay_single_record",
@@ -3817,6 +3923,18 @@ def validate_probe_manifest(probes):
                         "probe L-30: duplicate Model Registry query "
                         "parameters must be rejected with HTTP 400"
                     )
+            if probe_id == "L-31":
+                expected = [
+                    {"method": method, "path": path,
+                     **({"body_fixture": fixture} if fixture else {}),
+                     "assert": assertion}
+                    for method, path, fixture, assertion
+                    in MODEL_PAGINATION_PROBE_STEPS
+                ]
+                if calls != expected:
+                    raise ValueError(
+                        "probe L-31: original model versions and exact "
+                        "Model Registry page slices required")
             if probe_id == "L-25":
                 if (len(calls) != 12
                         or calls[0].get("method") != "POST"

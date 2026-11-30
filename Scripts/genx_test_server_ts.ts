@@ -393,13 +393,32 @@ const server = Bun.serve({
       const idFilter = url.searchParams.get("modelDbId");
       if (statusFilter) list = list.filter((m) => m?.status === statusFilter);
       if (idFilter) list = list.filter((m) => m?.modelDbId === idFilter);
+      // Retain Python's established zero-based pagination and clamping.
+      // Empty, singly supplied coordinates mean the server defaults.
+      const parsePage = (raw: string | null, fallback: number, minimum: number): number | null => {
+        if (raw === null || raw === "") return fallback;
+        if (!/^\s*[+-]?[0-9]+\s*$/.test(raw)) return null;
+        const value = Number(raw);
+        return Number.isSafeInteger(value) ? Math.max(value, minimum) : null;
+      };
+      const page = parsePage(url.searchParams.get("page"), 0, 0);
+      const size = parsePage(url.searchParams.get("pageSize"), 1000, 1);
+      if (page === null || size === null) {
+        return text(400, "page and pageSize must be integers");
+      }
+      // Prevent rounded numeric metadata or an imprecise exclusive slice end.
+      if (!Number.isSafeInteger((page + 1) * size)) {
+        return text(400, "Model Registry pagination exceeds exact integer range");
+      }
+      const total = list.length;
+      const totalPages = total ? Math.ceil(total / size) : 0;
       return json(200, {
         metadata: {
-          pagination: { totalCount: list.length, pageSize: list.length, totalPages: 1, currentPage: 0 },
+          pagination: { totalCount: total, pageSize: size, totalPages, currentPage: page },
           status: [],
           datafiles: [],
         },
-        result: { data: list },
+        result: { data: list.slice(page * size, (page + 1) * size) },
       });
     }
 
