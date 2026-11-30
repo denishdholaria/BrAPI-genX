@@ -3317,7 +3317,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 36)}
+    | {f"L-{number:02d}" for number in range(1, 37)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3472,6 +3472,44 @@ DUPLICATE_LEDGER_LIST_QUERY_PATHS = (
     "/seedlots/LOT-200/ledger?pageSize=1&pageSize=1",
     "/seedlots/LOT-200/ledger?pageSize=&pageSize=1",
     "/seedlots/LOT-200/ledger?pageSize=1&page%53ize=2",
+)
+
+# L-36: exact duplicate scalar query corpus for Telemetry collection reads.
+# All paths supply a nonempty deviceDbId, so a missing-device rejection cannot
+# produce a false positive when an unrelated query key is repeated.
+DUPLICATE_TELEMETRY_QUERY_PATHS = (
+    "/telemetry?deviceDbId=station-04&deviceDbId=station-05",
+    "/telemetry?deviceDbId=station-04&deviceDbId=station-04",
+    "/telemetry?deviceDbId=&deviceDbId=station-04",
+    "/telemetry?deviceDbId=station-04&device%44bId=station-05",
+    "/telemetry?deviceDbId=station-04&sensorDbId=air-temp-01&sensorDbId=soil-moisture-01",
+    "/telemetry?deviceDbId=station-04&sensorDbId=air-temp-01&sensorDbId=air-temp-01",
+    "/telemetry?deviceDbId=station-04&sensorDbId=&sensorDbId=air-temp-01",
+    "/telemetry?deviceDbId=station-04&sensorDbId=air-temp-01&sensor%44bId=soil-moisture-01",
+    "/telemetry?deviceDbId=station-04&from=2026-09-07T08:00:00Z&from=2026-09-07T08:01:00Z",
+    "/telemetry?deviceDbId=station-04&from=2026-09-07T08:00:00Z&from=2026-09-07T08:00:00Z",
+    "/telemetry?deviceDbId=station-04&from=&from=2026-09-07T08:00:00Z",
+    "/telemetry?deviceDbId=station-04&from=2026-09-07T08:00:00Z&%66rom=2026-09-07T08:01:00Z",
+    "/telemetry?deviceDbId=station-04&to=2026-09-07T08:02:00Z&to=2026-09-07T08:03:00Z",
+    "/telemetry?deviceDbId=station-04&to=2026-09-07T08:02:00Z&to=2026-09-07T08:02:00Z",
+    "/telemetry?deviceDbId=station-04&to=&to=2026-09-07T08:02:00Z",
+    "/telemetry?deviceDbId=station-04&to=2026-09-07T08:02:00Z&%74o=2026-09-07T08:03:00Z",
+    "/telemetry?deviceDbId=station-04&aggregation=none&aggregation=mean",
+    "/telemetry?deviceDbId=station-04&aggregation=none&aggregation=none",
+    "/telemetry?deviceDbId=station-04&aggregation=&aggregation=none",
+    "/telemetry?deviceDbId=station-04&aggregation=none&aggreg%61tion=mean",
+    "/telemetry?deviceDbId=station-04&windowSeconds=60&windowSeconds=120",
+    "/telemetry?deviceDbId=station-04&windowSeconds=60&windowSeconds=60",
+    "/telemetry?deviceDbId=station-04&windowSeconds=&windowSeconds=60",
+    "/telemetry?deviceDbId=station-04&windowSeconds=60&window%53econds=120",
+    "/telemetry?deviceDbId=station-04&page=0&page=1",
+    "/telemetry?deviceDbId=station-04&page=0&page=0",
+    "/telemetry?deviceDbId=station-04&page=&page=0",
+    "/telemetry?deviceDbId=station-04&page=0&%70age=1",
+    "/telemetry?deviceDbId=station-04&pageSize=1&pageSize=2",
+    "/telemetry?deviceDbId=station-04&pageSize=1&pageSize=1",
+    "/telemetry?deviceDbId=station-04&pageSize=&pageSize=1",
+    "/telemetry?deviceDbId=station-04&pageSize=1&page%53ize=2",
 )
 
 # Mandatory stateful L-31 positive pagination request sequence.
@@ -4018,6 +4056,18 @@ def validate_probe_manifest(probes):
                                 calls, DUPLICATE_VARIABLE_TERM_QUERY_PATHS))):
                     raise ValueError(
                         "probe L-32: duplicate Variable Terms collection "
+                        "query parameters must return HTTP 400"
+                    )
+            if probe_id == "L-36":
+                if (len(calls) != len(DUPLICATE_TELEMETRY_QUERY_PATHS)
+                        or any(
+                            call.get("method") != "GET"
+                            or call.get("path") != expected
+                            or call.get("assert") != {"status": 400}
+                            for call, expected in zip(
+                                calls, DUPLICATE_TELEMETRY_QUERY_PATHS))):
+                    raise ValueError(
+                        "probe L-36: duplicate Telemetry collection "
                         "query parameters must return HTTP 400"
                     )
             if probe_id == "L-35":
