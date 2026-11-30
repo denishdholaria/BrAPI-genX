@@ -52,6 +52,11 @@ const COLUMNS =
   "response_expires_at, tombstone_expires_at, failure_kind, failure_info";
 
 function rowToRecord(row: any): IdempotencyRecord {
+  const responseExpiresAt = row.response_expires_at
+    ? new Date(row.response_expires_at)
+    : null;
+  const responseWithheld = row.status === "tombstoned"
+    || (responseExpiresAt !== null && responseExpiresAt.getTime() <= Date.now());
   return {
     identity: {
       tenantId: row.tenant_id,
@@ -70,11 +75,11 @@ function rowToRecord(row: any): IdempotencyRecord {
     createdAt: row.created_at ? new Date(row.created_at) : null,
     updatedAt: row.updated_at ? new Date(row.updated_at) : null,
     completedAt: row.completed_at ? new Date(row.completed_at) : null,
-    responseHttpStatus: row.response_http_status,
-    responseBody: row.response_body ?? null,
-    responseContentType: row.response_content_type,
-    responseHeaders: row.response_headers ?? null,
-    responseExpiresAt: row.response_expires_at ? new Date(row.response_expires_at) : null,
+    responseHttpStatus: responseWithheld ? null : row.response_http_status,
+    responseBody: responseWithheld ? null : (row.response_body ?? null),
+    responseContentType: responseWithheld ? null : row.response_content_type,
+    responseHeaders: responseWithheld ? null : (row.response_headers ?? null),
+    responseExpiresAt,
     tombstoneExpiresAt: row.tombstone_expires_at ? new Date(row.tombstone_expires_at) : null,
     failureKind: row.failure_kind,
     failureInfo: row.failure_info ?? null,
@@ -136,8 +141,25 @@ export class PostgresIdempotencyStore {
   async cleanupExpired(): Promise<number> {
     const n = now();
     return this.withClient(async (c) => {
-      const r = await c.query("DELETE FROM genx_idempotency_records WHERE tombstone_expires_at IS NOT NULL AND tombstone_expires_at < $1", [n]);
-      return r.rowCount ?? 0;
+      await c.query("BEGIN");
+      try {
+        await c.query(
+          "UPDATE genx_idempotency_records SET status='tombstoned', " +
+          "response_http_status=NULL, response_body=NULL, response_content_type=NULL, " +
+          "response_headers=NULL, updated_at=$1 WHERE status='completed' " +
+          "AND response_expires_at IS NOT NULL AND response_expires_at <= $1 " +
+          "AND (tombstone_expires_at IS NULL OR tombstone_expires_at > $1)",
+          [n],
+        );
+        const result = await c.query(
+          "DELETE FROM genx_idempotency_records " +
+          "WHERE tombstone_expires_at IS NOT NULL AND tombstone_expires_at < $1", [n]);
+        await c.query("COMMIT");
+        return result.rowCount ?? 0;
+      } catch (error) {
+        await c.query("ROLLBACK");
+        throw error;
+      }
     });
   }
 
