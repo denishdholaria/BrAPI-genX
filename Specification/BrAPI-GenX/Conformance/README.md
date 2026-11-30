@@ -1698,3 +1698,29 @@ permit empty results.
 
 No published Job wire-schema or lifecycle policy changes are made.
 See [Mission 191 assessment](../../../docs/assessment/BRAPI-GENX-MISSION-191-FILTERED-JOB-DISCOVERABILITY.md).
+
+
+## Invalid Jobs query rejection (Mission 192)
+
+New mandatory live probe **L-29** verifies that `GET /jobs`
+rejects unsupported and explicitly empty lifecycle-status query values,
+including when combined with `jobType`. It also verifies that
+negative, nonnumeric, fractional and empty `page` and `pageSize`
+values, and a zero `pageSize`, return HTTP 400 rather than silently
+normalizing to a successful collection.
+
+L-29 registers twelve exact requests and expected error statuses.
+The manifest validator and the mandatory
+`Scripts/test_job_query_validation.py` regression suite prevent
+those requests or assertions from being silently removed, changed,
+or accepted as HTTP 200. Python and TypeScript reference servers
+use consistent decimal pagination and status-enum checks.
+Existing valid-query and L-25 pagination checks remain unchanged.
+
+The shared BrAPI pagination components and published GenX Jobs
+schema are not altered. In particular, the official shared integer
+parameter schemas do not declare explicit minimums; L-29's negative
+and zero cases enforce the existing experimental Jobs reference
+profile's zero-based, positive-size pagination interpretation.
+
+See [Mission 192 assessment](../../../docs/assessment/BRAPI-GENX-MISSION-192-JOB-QUERY-VALIDATION.md).
