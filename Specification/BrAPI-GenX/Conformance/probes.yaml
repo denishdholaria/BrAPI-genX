@@ -723,6 +723,28 @@ probes:
   - {method: GET, path: "/fair-packages?pageSize=1&pageSize=1", assert: {status: 400}}
   - {method: GET, path: "/fair-packages?pageSize=&pageSize=1", assert: {status: 400}}
   - {method: GET, path: "/fair-packages?pageSize=1&page%53ize=2", assert: {status: 400}}
+- id: L-35
+  tier: live
+  object: lotLedger
+  title: Repeated Seed-Lot Ledger collection scalar query keys are rejected
+  procedure:
+  - GET the experimental per-lot ledger collection with equal and conflicting repeated entryType, page and pageSize scalar keys.
+  - Include explicitly empty copies and percent-encoded parameter-name aliases for every key.
+  expectation: All recognized repeated decoded scalar keys return HTTP 400 before filtering or page slicing.
+  falsifier: Any registered duplicate request returns a success or a status other than HTTP 400.
+  calls:
+  - {method: GET, path: "/seedlots/LOT-200/ledger?entryType=move&entryType=adjust", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?entryType=move&entryType=move", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?entryType=&entryType=move", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?entryType=move&entry%54ype=adjust", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?page=0&page=1", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?page=0&page=0", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?page=&page=0", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?page=0&%70age=1", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?pageSize=1&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?pageSize=1&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?pageSize=&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/seedlots/LOT-200/ledger?pageSize=1&page%53ize=2", assert: {status: 400}}
 required_map:
   job_accepted: {schema: Job, required: [jobDbId, jobType, status]}
   job_completed: {schema: Job, required: [jobDbId, jobType, status]}
