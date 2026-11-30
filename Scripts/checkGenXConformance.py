@@ -3317,7 +3317,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 35)}
+    | {f"L-{number:02d}" for number in range(1, 36)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3455,6 +3455,23 @@ DUPLICATE_PACKAGE_LIST_QUERY_PATHS = (
     "/fair-packages?pageSize=1&pageSize=1",
     "/fair-packages?pageSize=&pageSize=1",
     "/fair-packages?pageSize=1&page%53ize=2",
+)
+
+# L-35: exact duplicate query rejection for per-lot Seed-Lot Ledger reads.
+# This collection is implemented by the Python experimental reference only.
+DUPLICATE_LEDGER_LIST_QUERY_PATHS = (
+    "/seedlots/LOT-200/ledger?entryType=move&entryType=adjust",
+    "/seedlots/LOT-200/ledger?entryType=move&entryType=move",
+    "/seedlots/LOT-200/ledger?entryType=&entryType=move",
+    "/seedlots/LOT-200/ledger?entryType=move&entry%54ype=adjust",
+    "/seedlots/LOT-200/ledger?page=0&page=1",
+    "/seedlots/LOT-200/ledger?page=0&page=0",
+    "/seedlots/LOT-200/ledger?page=&page=0",
+    "/seedlots/LOT-200/ledger?page=0&%70age=1",
+    "/seedlots/LOT-200/ledger?pageSize=1&pageSize=2",
+    "/seedlots/LOT-200/ledger?pageSize=1&pageSize=1",
+    "/seedlots/LOT-200/ledger?pageSize=&pageSize=1",
+    "/seedlots/LOT-200/ledger?pageSize=1&page%53ize=2",
 )
 
 # Mandatory stateful L-31 positive pagination request sequence.
@@ -4001,6 +4018,18 @@ def validate_probe_manifest(probes):
                                 calls, DUPLICATE_VARIABLE_TERM_QUERY_PATHS))):
                     raise ValueError(
                         "probe L-32: duplicate Variable Terms collection "
+                        "query parameters must return HTTP 400"
+                    )
+            if probe_id == "L-35":
+                if (len(calls) != len(DUPLICATE_LEDGER_LIST_QUERY_PATHS)
+                        or any(
+                            call.get("method") != "GET"
+                            or call.get("path") != expected
+                            or call.get("assert") != {"status": 400}
+                            for call, expected in zip(
+                                calls, DUPLICATE_LEDGER_LIST_QUERY_PATHS))):
+                    raise ValueError(
+                        "probe L-35: duplicate Seed-Lot Ledger collection "
                         "query parameters must return HTTP 400"
                     )
             if probe_id == "L-34":

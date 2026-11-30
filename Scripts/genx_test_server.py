@@ -1323,7 +1323,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _ledger_list(self, lot_id):
         store = self.server.store
-        query = self._query()
+        # Inspect every decoded occurrence before selecting scalar parameters.
+        # Repeated blank values and percent-encoded aliases are still ambiguous.
+        values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        scalar = {"entryType", "page", "pageSize"}
+        if any(len(found) > 1 for key, found in values.items()
+               if key in scalar):
+            return self._send_text(400, "duplicate Seed-Lot Ledger query parameter")
+        # A singly empty recognized value retains its existing unspecified meaning.
+        query = {key: found[0] for key, found in values.items()
+                 if found[0] != ""}
         with store.lock:
             entries = list(store.ledger.get(lot_id, []))
         if query.get("entryType"):
