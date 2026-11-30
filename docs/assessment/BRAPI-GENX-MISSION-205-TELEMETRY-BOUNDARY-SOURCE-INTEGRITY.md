@@ -51,8 +51,7 @@ of different sensors, clock drift, quality filtering, sampling frequency,
 resampling or missing-value semantics is standardized. Scientific choices
 not resolved by the existing specification remain deferred.
 
-No published GenX OpenAPI (Open Application Programming Interface)
-contract, official BrAPI (Breeding Application Programming Interface)
+No published GenX OpenAPI specification or official BrAPI (Breeding Application Programming Interface)
 version 2.1 contract or registered probe changes. The registered baseline
 remains **60**.
 
