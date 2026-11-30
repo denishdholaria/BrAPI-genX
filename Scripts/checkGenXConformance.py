@@ -3317,7 +3317,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 32)}
+    | {f"L-{number:02d}" for number in range(1, 33)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3387,6 +3387,32 @@ DUPLICATE_MODEL_LIST_QUERY_PATHS = (
 )
 
 
+
+
+# L-32: mandatory exact decoded scalar multiplicity cases for Variable Terms.
+# The collection is implemented in the Python experimental reference only.
+DUPLICATE_VARIABLE_TERM_QUERY_PATHS = (
+    "/variable-terms?variableDbId=agency:variable:one&variableDbId=agency:variable:two",
+    "/variable-terms?variableDbId=agency:variable:one&variableDbId=agency:variable:one",
+    "/variable-terms?variableDbId=&variableDbId=agency:variable:one",
+    "/variable-terms?variableDbId=agency:variable:one&variable%44bId=agency:variable:two",
+    "/variable-terms?ontologyDbId=CO_334&ontologyDbId=CO_999",
+    "/variable-terms?ontologyDbId=CO_334&ontologyDbId=CO_334",
+    "/variable-terms?ontologyDbId=CO_334&ontologyDbId=",
+    "/variable-terms?ontologyDbId=CO_334&%6FntologyDbId=CO_999",
+    "/variable-terms?status=active&status=deprecated",
+    "/variable-terms?status=active&status=active",
+    "/variable-terms?status=&status=active",
+    "/variable-terms?status=active&%73tatus=deprecated",
+    "/variable-terms?page=0&page=1",
+    "/variable-terms?page=0&page=0",
+    "/variable-terms?page=&page=0",
+    "/variable-terms?%70age=0&page=1",
+    "/variable-terms?pageSize=1&pageSize=2",
+    "/variable-terms?pageSize=1&pageSize=1",
+    "/variable-terms?pageSize=&pageSize=1",
+    "/variable-terms?pageSize=1&page%53ize=2",
+)
 
 
 # Mandatory stateful L-31 positive pagination request sequence.
@@ -3922,6 +3948,18 @@ def validate_probe_manifest(probes):
                     raise ValueError(
                         "probe L-30: duplicate Model Registry query "
                         "parameters must be rejected with HTTP 400"
+                    )
+            if probe_id == "L-32":
+                if (len(calls) != len(DUPLICATE_VARIABLE_TERM_QUERY_PATHS)
+                        or any(
+                            call.get("method") != "GET"
+                            or call.get("path") != expected
+                            or call.get("assert") != {"status": 400}
+                            for call, expected in zip(
+                                calls, DUPLICATE_VARIABLE_TERM_QUERY_PATHS))):
+                    raise ValueError(
+                        "probe L-32: duplicate Variable Terms collection "
+                        "query parameters must return HTTP 400"
                     )
             if probe_id == "L-31":
                 expected = [

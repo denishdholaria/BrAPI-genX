@@ -854,7 +854,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def _variable_term_list(self):
         store = self.server.store
-        query = self._query()
+        # Preserve decoded repetitions before any scalar filter or pagination
+        # can choose one value. An explicitly empty duplicate is still a
+        # duplicate; singly empty values retain _query()'s absent semantics.
+        values = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+        scalar = {"variableDbId", "ontologyDbId", "status", "page", "pageSize"}
+        if any(len(found) > 1 for key, found in values.items()
+               if key in scalar):
+            return self._send_text(400, "duplicate Variable Terms query parameter")
+        query = {key: found[0] for key, found in values.items()
+                 if found[0] != ""}
         with store.lock:
             terms = [store.variable_terms[k] for k in store.variable_term_order]
         for field in ("variableDbId", "ontologyDbId", "status"):

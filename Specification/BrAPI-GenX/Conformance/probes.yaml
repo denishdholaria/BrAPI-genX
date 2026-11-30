@@ -641,6 +641,36 @@ probes:
   - {method: GET, path: "/models?modelDbId={modelPageDbId}&status=active&page=1&pageSize=1", assert: {status: 200, model_pagination_slice: true}}
   - {method: GET, path: "/models?modelDbId={modelPageDbId}&status=revoked&page=0&pageSize=2", assert: {status: 200, model_pagination_slice: true}}
   - {method: GET, path: "/models?modelDbId={modelPageDbId}", assert: {status: 200, model_pagination_slice: true}}
+- id: L-32
+  tier: live
+  object: variableTerms
+  title: Repeated Variable Terms collection scalar query keys are rejected
+  procedure:
+  - GET the experimental Variable Terms collection with conflicting and identical duplicate variableDbId, ontologyDbId and status filters or page and pageSize coordinates.
+  - Repeat each scalar multiplicity check with empty copies and percent-encoded key aliases.
+  expectation: Each repeated recognized scalar query returns HTTP 400 before filtering or slicing; decoded aliases and blank values do not bypass multiplicity rejection.
+  falsifier: Any registered duplicated scalar query returns a successful result or a status other than HTTP 400.
+  calls:
+  - {method: GET, path: "/variable-terms?variableDbId=agency:variable:one&variableDbId=agency:variable:two", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?variableDbId=agency:variable:one&variableDbId=agency:variable:one", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?variableDbId=&variableDbId=agency:variable:one", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?variableDbId=agency:variable:one&variable%44bId=agency:variable:two", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?ontologyDbId=CO_334&ontologyDbId=CO_999", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?ontologyDbId=CO_334&ontologyDbId=CO_334", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?ontologyDbId=CO_334&ontologyDbId=", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?ontologyDbId=CO_334&%6FntologyDbId=CO_999", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?status=active&status=deprecated", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?status=active&status=active", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?status=&status=active", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?status=active&%73tatus=deprecated", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=0&page=1", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=0&page=0", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?page=&page=0", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?%70age=0&page=1", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=1&pageSize=2", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=1&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=&pageSize=1", assert: {status: 400}}
+  - {method: GET, path: "/variable-terms?pageSize=1&page%53ize=2", assert: {status: 400}}
 required_map:
   job_accepted: {schema: Job, required: [jobDbId, jobType, status]}
   job_completed: {schema: Job, required: [jobDbId, jobType, status]}

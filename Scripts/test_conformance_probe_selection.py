@@ -113,7 +113,7 @@ class RegistryIntegrityTests(unittest.TestCase):
 
     def test_checked_in_registry_has_required_static_and_live_baseline(self):
         self.assertIsNone(validate_probe_manifest(self.probes))
-        self.assertEqual(52, len(self.probes))
+        self.assertEqual(53, len(self.probes))
 
     def test_missing_static_probe_fails(self):
         error = self.mutate(lambda x: x.__setitem__(slice(None), [
