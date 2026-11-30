@@ -104,6 +104,12 @@ def _row_to_record(row: tuple) -> IdempotencyRecord:
         operation_id=operation_id,
         idempotency_key=idempotency_key,
     )
+    # Never expose expired stored results even before background cleanup.
+    response_withheld = (
+        status == IdempotencyStatus.TOMBSTONED.value
+        or (response_expires_at is not None
+            and response_expires_at <= datetime.now(timezone.utc))
+    )
     return IdempotencyRecord(
         identity=ident,
         request_fingerprint=request_fingerprint,
@@ -116,10 +122,10 @@ def _row_to_record(row: tuple) -> IdempotencyRecord:
         created_at=created_at,
         updated_at=updated_at,
         completed_at=completed_at,
-        response_http_status=response_http_status,
-        response_body=response_body,
-        response_content_type=response_content_type,
-        response_headers=response_headers,
+        response_http_status=None if response_withheld else response_http_status,
+        response_body=None if response_withheld else response_body,
+        response_content_type=None if response_withheld else response_content_type,
+        response_headers=None if response_withheld else response_headers,
         response_expires_at=response_expires_at,
         tombstone_expires_at=tombstone_expires_at,
         failure_kind=failure_kind,
@@ -366,12 +372,29 @@ class PostgresIdempotencyStore:
 
     # ---------- cleanup ----------
     def cleanup_expired(self) -> int:
+        """Scrub expired responses first, while preserving live tombstones.
+
+        Return count of permanently deleted identities, not scrub transitions.
+        """
         now = datetime.now(timezone.utc)
         with self._connect() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute(
-                        "DELETE FROM genx_idempotency_records WHERE tombstone_expires_at IS NOT NULL AND tombstone_expires_at < %s",
+                        "UPDATE genx_idempotency_records SET status=%s, "
+                        "response_http_status=NULL, response_body=NULL, "
+                        "response_content_type=NULL, response_headers=NULL, "
+                        "updated_at=%s WHERE status=%s "
+                        "AND response_expires_at IS NOT NULL "
+                        "AND response_expires_at <= %s "
+                        "AND (tombstone_expires_at IS NULL OR tombstone_expires_at > %s)",
+                        (IdempotencyStatus.TOMBSTONED.value, now,
+                         IdempotencyStatus.COMPLETED.value, now, now),
+                    )
+                    cur.execute(
+                        "DELETE FROM genx_idempotency_records "
+                        "WHERE tombstone_expires_at IS NOT NULL "
+                        "AND tombstone_expires_at < %s",
                         (now,),
                     )
                     deleted = cur.rowcount
