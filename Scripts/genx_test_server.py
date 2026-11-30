@@ -957,6 +957,10 @@ class Handler(BaseHTTPRequestHandler):
             size = max(int(query.get("pageSize", "1000")), 1)
         except ValueError:
             return self._send_text(400, "page and pageSize must be integers")
+        # Keep the exclusive slice end exactly representable in both runtimes.
+        if (page > MAX_SAFE_JOB_PAGE_INTEGER or size > MAX_SAFE_JOB_PAGE_INTEGER
+                or (page + 1) * size > MAX_SAFE_JOB_PAGE_INTEGER):
+            return self._send_text(400, "Model Registry pagination exceeds exact integer range")
         total_pages = (len(models) + size - 1) // size if models else 0
         return self._send_json(200, envelope(
             data=models[page * size:(page + 1) * size],

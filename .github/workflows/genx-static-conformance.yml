@@ -255,6 +255,8 @@ jobs:
         run: python Scripts/test_job_query_validation.py
       - name: Test fail-closed Model Registry duplicate query manifest
         run: python Scripts/test_model_query_validation.py
+      - name: Test Model Registry pagination probe and mutation guards
+        run: python Scripts/test_model_pagination_probe.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -440,6 +442,7 @@ jobs:
             run_check python Scripts/test_conformance_assertion_manifest.py
             run_check python Scripts/test_job_query_validation.py
             run_check python Scripts/test_model_query_validation.py
+            run_check python Scripts/test_model_pagination_probe.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
@@ -601,6 +604,8 @@ jobs:
         run: python Scripts/test_job_duplicate_query_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
       - name: Verify duplicate Model Registry query rejection in both references
         run: python Scripts/test_model_duplicate_query_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
+      - name: Verify bounded Model Registry pagination in both references
+        run: python Scripts/test_model_pagination_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
       - name: Verify TypeScript model-version replay
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --expired-job JOB_EXPIRED --only L-12
       - name: Verify TypeScript conflicting model-artifact rejection
@@ -615,6 +620,8 @@ jobs:
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --only L-29
       - name: Verify TypeScript rejects duplicate Models query parameters
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --only L-30
+      - name: Verify TypeScript Model Registry page integrity
+        run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --only L-31
       - name: Verify TypeScript V2.1-only fallback negotiation
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18083/genx/v1 --only L-06
       - name: Upload differential diagnostics
