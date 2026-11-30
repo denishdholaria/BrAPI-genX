@@ -40,7 +40,7 @@ class ModelPaginationProbeTests(unittest.TestCase):
         for index in range(len(self.probe["calls"])):
             for field, replacement in (
                 ("method", "DELETE"),
-                ("path", "/models"),
+                ("path", "/models?mutation=invalid"),
                 ("assert", {"status": 200} if index >= 3
                  else {"status": 202}),
             ):
