@@ -301,6 +301,10 @@ jobs:
         run: python Scripts/check_conformance_documentation_parity.py
       - name: Test fail-closed conformance documentation parity mutations
         run: python Scripts/test_conformance_documentation_parity.py
+      - name: Validate draft D-22 security-boundary decision evidence
+        run: python Scripts/check_security_boundary_candidate.py
+      - name: Mutation-test D-22 security-boundary candidate guard
+        run: python Scripts/test_security_boundary_candidate.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -509,6 +513,8 @@ jobs:
             run_check python Scripts/test_query_surface_compatibility_reference.py
             run_check python Scripts/check_conformance_documentation_parity.py
             run_check python Scripts/test_conformance_documentation_parity.py
+            run_check python Scripts/check_security_boundary_candidate.py
+            run_check python Scripts/test_security_boundary_candidate.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
