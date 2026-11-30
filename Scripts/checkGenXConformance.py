@@ -3317,7 +3317,7 @@ def run_live_probe(server, probe, ctx, results, token, expired_job):
 # accepted verification baseline while allowing future new probe identifiers.
 REQUIRED_REGISTERED_PROBES = (
     {f"S-{number:02d}" for number in range(1, 22)}
-    | {f"L-{number:02d}" for number in range(1, 39)}
+    | {f"L-{number:02d}" for number in range(1, 40)}
 )
 
 # Exact negative-query evidence registered in L-29. The Jobs status enum
@@ -3529,6 +3529,128 @@ VARIABLE_TERM_SINGLE_VERSION_QUERY_STEPS = (
     {"method": "GET", "path": "/variable-terms/{variableDbId}?version={termVersion}&version={termVersion}", "assert": {"status": 400}},
     {"method": "GET", "path": "/variable-terms/{variableDbId}?version=&version={termVersion}", "assert": {"status": 400}},
     {"method": "GET", "path": "/variable-terms/{variableDbId}?version={termVersion}&%76ersion=other", "assert": {"status": 400}},
+)
+
+# Mission 203 L-39: exact bounded pagination corpus over all five
+# Python-only experimental collections. Telemetry paths supply deviceDbId.
+# First the safe boundary and compatible default/clamp cases, then malformed,
+# unsafe, and exclusive-slice-end overflow cases for each collection.
+PYTHON_COLLECTION_PAGINATION_STEPS = (
+    {"method":"GET","path":"/variable-terms?page=0&pageSize=9007199254740991","assert":{"status":200}},
+    {"method":"GET","path":"/variable-terms?page=4503599627370494&pageSize=2","assert":{"status":200}},
+    {"method":"GET","path":"/variable-terms?page=9007199254740990&pageSize=1","assert":{"status":200}},
+    {"method":"GET","path":"/variable-terms?page=-1&pageSize=0","assert":{"status":200}},
+    {"method":"GET","path":"/variable-terms?page=&pageSize=","assert":{"status":200}},
+    {"method":"GET","path":"/variable-terms?%70age=1&page%53ize=1","assert":{"status":200}},
+    {"method":"GET","path":"/variable-terms?page=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?pageSize=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?pageSize=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?pageSize=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?pageSize=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?pageSize=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?pageSize=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?pageSize=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=9007199254740991&pageSize=1","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=4503599627370495&pageSize=2","assert":{"status":400}},
+    {"method":"GET","path":"/variable-terms?page=1&pageSize=9007199254740991","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=0&pageSize=9007199254740991","assert":{"status":200}},
+    {"method":"GET","path":"/variantmatrices?page=4503599627370494&pageSize=2","assert":{"status":200}},
+    {"method":"GET","path":"/variantmatrices?page=9007199254740990&pageSize=1","assert":{"status":200}},
+    {"method":"GET","path":"/variantmatrices?page=-1&pageSize=0","assert":{"status":200}},
+    {"method":"GET","path":"/variantmatrices?page=&pageSize=","assert":{"status":200}},
+    {"method":"GET","path":"/variantmatrices?%70age=1&page%53ize=1","assert":{"status":200}},
+    {"method":"GET","path":"/variantmatrices?page=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?pageSize=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?pageSize=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?pageSize=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?pageSize=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?pageSize=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?pageSize=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?pageSize=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=9007199254740991&pageSize=1","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=4503599627370495&pageSize=2","assert":{"status":400}},
+    {"method":"GET","path":"/variantmatrices?page=1&pageSize=9007199254740991","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=0&pageSize=9007199254740991","assert":{"status":200}},
+    {"method":"GET","path":"/fair-packages?page=4503599627370494&pageSize=2","assert":{"status":200}},
+    {"method":"GET","path":"/fair-packages?page=9007199254740990&pageSize=1","assert":{"status":200}},
+    {"method":"GET","path":"/fair-packages?page=-1&pageSize=0","assert":{"status":200}},
+    {"method":"GET","path":"/fair-packages?page=&pageSize=","assert":{"status":200}},
+    {"method":"GET","path":"/fair-packages?%70age=1&page%53ize=1","assert":{"status":200}},
+    {"method":"GET","path":"/fair-packages?page=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?pageSize=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?pageSize=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?pageSize=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?pageSize=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?pageSize=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?pageSize=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?pageSize=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=9007199254740991&pageSize=1","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=4503599627370495&pageSize=2","assert":{"status":400}},
+    {"method":"GET","path":"/fair-packages?page=1&pageSize=9007199254740991","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=0&pageSize=9007199254740991","assert":{"status":200}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=4503599627370494&pageSize=2","assert":{"status":200}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=9007199254740990&pageSize=1","assert":{"status":200}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=-1&pageSize=0","assert":{"status":200}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=&pageSize=","assert":{"status":200}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?%70age=1&page%53ize=1","assert":{"status":200}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?pageSize=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?pageSize=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?pageSize=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?pageSize=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?pageSize=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?pageSize=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?pageSize=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=9007199254740991&pageSize=1","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=4503599627370495&pageSize=2","assert":{"status":400}},
+    {"method":"GET","path":"/seedlots/LOT-203/ledger?page=1&pageSize=9007199254740991","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=0&pageSize=9007199254740991","assert":{"status":200}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=4503599627370494&pageSize=2","assert":{"status":200}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=9007199254740990&pageSize=1","assert":{"status":200}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=-1&pageSize=0","assert":{"status":200}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=&pageSize=","assert":{"status":200}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&%70age=1&page%53ize=1","assert":{"status":200}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&pageSize=invalid","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&pageSize=1.5","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&pageSize=1e3","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&pageSize=1_0","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&pageSize=%D9%A1","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&pageSize=9007199254740992","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&pageSize=18446744073709551616","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=9007199254740991&pageSize=1","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=4503599627370495&pageSize=2","assert":{"status":400}},
+    {"method":"GET","path":"/telemetry?deviceDbId=station-04&page=1&pageSize=9007199254740991","assert":{"status":400}},
 )
 
 # Mandatory stateful L-31 positive pagination request sequence.
@@ -4076,6 +4198,12 @@ def validate_probe_manifest(probes):
                     raise ValueError(
                         "probe L-32: duplicate Variable Terms collection "
                         "query parameters must return HTTP 400"
+                    )
+            if probe_id == "L-39":
+                if calls != list(PYTHON_COLLECTION_PAGINATION_STEPS):
+                    raise ValueError(
+                        "probe L-39: exact Python-only bounded pagination "
+                        "and malformed, unsafe or overflowing integer rejection required"
                     )
             if probe_id == "L-37":
                 if calls != list(MODEL_SINGLE_VERSION_QUERY_STEPS):
