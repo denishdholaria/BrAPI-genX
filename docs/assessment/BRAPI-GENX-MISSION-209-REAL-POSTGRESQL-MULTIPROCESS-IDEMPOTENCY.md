@@ -10,8 +10,7 @@ can run independently of Mission 208's undecided D-22 security policy.
 ## Verified gap in pre-existing coverage
 
 `src/brapi_genx/idempotency.py` and
-`Scripts/idempotency/store.ts` implement a shared PostgreSQL
-(Persistent Structured Query Language relational database) state schema.
+`Scripts/idempotency/store.ts` implement a shared PostgreSQL relational database schema.
 Existing `tests/test_idempotency_postgres.py` checks claims and
 fingerprints, including two **threads**, but does not exercise simultaneously
 started **operating-system processes**, post-exit application process
