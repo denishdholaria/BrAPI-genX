@@ -277,6 +277,10 @@ jobs:
         run: python Scripts/test_telemetry_duplicate_query.py
       - name: Test Telemetry duplicate-query controls on Python reference
         run: python Scripts/test_telemetry_query_reference.py
+      - name: Test fail-closed versioned item query probes
+        run: python Scripts/test_versioned_item_query_manifest.py
+      - name: Test Variable Term individual-version controls on Python reference
+        run: python Scripts/test_variable_term_item_query_reference.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -473,6 +477,8 @@ jobs:
             run_check python Scripts/test_ledger_query_reference.py
             run_check python Scripts/test_telemetry_duplicate_query.py
             run_check python Scripts/test_telemetry_query_reference.py
+            run_check python Scripts/test_versioned_item_query_manifest.py
+            run_check python Scripts/test_variable_term_item_query_reference.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
@@ -568,6 +574,10 @@ jobs:
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-35
       - name: Verify Python Telemetry duplicate queries through L-36
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-36
+      - name: Verify Python Model version query multiplicity through L-37
+        run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-37
+      - name: Verify Python Variable Term version query multiplicity through L-38
+        run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-38
       - name: Collect live conformance failure diagnostics
         if: failure()
         run: |
@@ -646,6 +656,10 @@ jobs:
         run: python Scripts/test_model_duplicate_query_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
       - name: Verify bounded Model Registry pagination in both references
         run: python Scripts/test_model_pagination_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
+      - name: Verify individual Model version selection in both references
+        run: python Scripts/test_model_item_query_reference.py --a http://127.0.0.1:18080/genx/v1 --b http://127.0.0.1:18082/genx/v1
+      - name: Verify TypeScript rejects duplicate Model version queries through L-37
+        run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --only L-37
       - name: Verify TypeScript model-version replay
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18082/genx/v1 --expired-job JOB_EXPIRED --only L-12
       - name: Verify TypeScript conflicting model-artifact rejection
