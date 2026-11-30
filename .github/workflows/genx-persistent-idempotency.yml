@@ -1,0 +1,57 @@
+name: GenX real PostgreSQL multiprocess idempotency evidence
+
+on:
+  push:
+    paths:
+      - 'Scripts/verify_idempotency_multiprocess.py'
+      - 'Scripts/test_idempotency_multiprocess_contract.py'
+      - 'src/brapi_genx/idempotency.py'
+      - 'migrations/0001_idempotency_state.sql'
+      - 'tests/test_idempotency_postgres.py'
+      - '.github/workflows/genx-persistent-idempotency.yml'
+  pull_request:
+    paths:
+      - 'Scripts/verify_idempotency_multiprocess.py'
+      - 'Scripts/test_idempotency_multiprocess_contract.py'
+      - 'src/brapi_genx/idempotency.py'
+      - 'migrations/0001_idempotency_state.sql'
+      - 'tests/test_idempotency_postgres.py'
+      - '.github/workflows/genx-persistent-idempotency.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-postgresql-multiprocess:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable-ci
+          POSTGRES_USER: genx_test
+          POSTGRES_DB: genx_idempotency_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U genx_test -d genx_idempotency_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      GENX_IDEMPOTENCY_DSN: postgresql://genx_test:disposable-ci@127.0.0.1:5432/genx_idempotency_test
+      GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED: '1'
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install PostgreSQL-backed test dependencies
+        run: python -m pip install 'psycopg[binary]==3.2.10' 'pytest==8.4.2'
+      - name: Verify disposable-database safety contract
+        run: python Scripts/test_idempotency_multiprocess_contract.py
+      - name: Run existing persistent-store regression suite on disposable PostgreSQL
+        run: python -m pytest tests/test_idempotency_postgres.py -q
+      - name: Verify independent process claims and application restart readback
+        run: python Scripts/verify_idempotency_multiprocess.py --disposable-db
