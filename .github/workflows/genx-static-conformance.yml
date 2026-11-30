@@ -257,6 +257,10 @@ jobs:
         run: python Scripts/test_model_query_validation.py
       - name: Test Model Registry pagination probe and mutation guards
         run: python Scripts/test_model_pagination_probe.py
+      - name: Test fail-closed Variable Terms duplicate-query manifest
+        run: python Scripts/test_variable_term_duplicate_query.py
+      - name: Test Variable Terms duplicate-query controls on Python reference
+        run: python Scripts/test_variable_term_query_reference.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -443,6 +447,8 @@ jobs:
             run_check python Scripts/test_job_query_validation.py
             run_check python Scripts/test_model_query_validation.py
             run_check python Scripts/test_model_pagination_probe.py
+            run_check python Scripts/test_variable_term_duplicate_query.py
+            run_check python Scripts/test_variable_term_query_reference.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
@@ -528,6 +534,8 @@ jobs:
           PY
       - name: Run live GenX conformance probes
         run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --expired-job JOB_EXPIRED
+      - name: Verify Python Variable Terms duplicate queries through L-32
+        run: python Scripts/checkGenXConformance.py --server http://127.0.0.1:18080/genx/v1 --only L-32
       - name: Collect live conformance failure diagnostics
         if: failure()
         run: |
