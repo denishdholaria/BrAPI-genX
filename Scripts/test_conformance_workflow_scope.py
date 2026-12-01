@@ -72,6 +72,7 @@ REQUIRED_COMMANDS = {
     "python Scripts/test_publication_conflict_postconditions.py",
     "python Scripts/test_v21_fallback_envelope.py",
     "python Scripts/test_capability_client_candidate.py",
+    "python Scripts/test_replay_boundary.py",
     "python Scripts/checkEndpointRegistry.py",
     "python Scripts/auditEndpointRegistrySourceConsistency.py --strict",
     "python Scripts/test_registry_source_consistency.py",
