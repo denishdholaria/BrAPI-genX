@@ -12,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -165,6 +166,42 @@ def receipt(dsn: str, source_id: str, event_id: UUID) -> str:
     if found[1] is None or found[0] != found[1]:
         return "inconsistent"
     return "applied"
+
+
+def receipt_evidence(dsn: str, source_id: str, event_id: UUID) -> dict:
+    """Test-only receiver receipt with content binding, never raw payload.
+
+    SHA-256 is an unkeyed local comparison digest, NOT a signed receipt
+    or adopted GenX canonical JSON profile. Authentication remains deferred.
+    """
+    with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT i.payload, e.applied_payload "
+                "FROM genx_reference_receiver_inbox i "
+                "LEFT JOIN genx_reference_receiver_effects e "
+                "ON i.source_id=e.source_id AND i.event_id=e.event_id "
+                "WHERE i.source_id=%s AND i.event_id=%s",
+                (source_id, event_id),
+            )
+            record = cur.fetchone()
+    if record is None:
+        state, digest = "missing", None
+    elif record[1] is None or record[0] != record[1]:
+        state, digest = "inconsistent", None
+    else:
+        state = "applied"
+        payload_bytes = json.dumps(
+            record[0], sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8")
+        digest = hashlib.sha256(payload_bytes).hexdigest()
+    return {
+        "source_id": source_id,
+        "event_id": str(event_id),
+        "state": state,
+        "payload_digest": digest,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
