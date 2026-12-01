@@ -120,6 +120,8 @@ def preview_capability(
         ):
             return deny("invalid-operation-map")
         actual[identity] = (method, route)
+        if identity in known and known[identity] != (method, route):
+            return deny("route-or-method-mismatch")
     if set(methods) != {method for method, _ in actual.values()}:
         return deny("method-summary-mismatch")
 
