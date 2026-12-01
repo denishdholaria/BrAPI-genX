@@ -38,6 +38,9 @@ on:
       - 'src/brapi_genx/reference_trust_review.py'
       - 'Scripts/test_reference_trust_boundary.py'
       - 'tests/test_reference_trust_boundary_postgres.py'
+      - 'Scripts/check_d22_recovery_reachability.py'
+      - 'Scripts/test_d22_recovery_reachability.py'
+      - 'tests/test_reference_reachability_postgres.py'
       - 'Scripts/checkGenXConformance.py'
       - 'Scripts/checkGenXEndpointCatalog.py'
       - 'Scripts/checkEndpointRegistry.py'
@@ -144,6 +147,9 @@ on:
       - 'src/brapi_genx/reference_trust_review.py'
       - 'Scripts/test_reference_trust_boundary.py'
       - 'tests/test_reference_trust_boundary_postgres.py'
+      - 'Scripts/check_d22_recovery_reachability.py'
+      - 'Scripts/test_d22_recovery_reachability.py'
+      - 'tests/test_reference_reachability_postgres.py'
       - 'Scripts/checkGenXConformance.py'
       - 'Scripts/checkGenXEndpointCatalog.py'
       - 'Scripts/checkEndpointRegistry.py'
@@ -371,6 +377,10 @@ jobs:
         run: python Scripts/check_d22_recovery_transition.py
       - name: Mutation-test deferred D-22 recovery transition gates
         run: python Scripts/test_d22_recovery_transition.py
+      - name: Audit inherited and explicit base-class recovery reachability
+        run: python Scripts/check_d22_recovery_reachability.py
+      - name: Mutation-test recovery reachability source evidence
+        run: python Scripts/test_d22_recovery_reachability.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -583,6 +593,8 @@ jobs:
             run_check python Scripts/test_security_boundary_candidate.py
             run_check python Scripts/check_d22_recovery_transition.py
             run_check python Scripts/test_d22_recovery_transition.py
+            run_check python Scripts/check_d22_recovery_reachability.py
+            run_check python Scripts/test_d22_recovery_reachability.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
