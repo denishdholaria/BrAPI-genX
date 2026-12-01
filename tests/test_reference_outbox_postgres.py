@@ -89,9 +89,10 @@ def new_claim(context, *, tenant=None, client=None, principal=None, key=None):
     )
     identities.append(ident)
     owner = "m213-worker-" + str(uuid4())
-    _, disposition = store.claim(ident, "m213-fingerprint", lease_owner=owner)
+    record, disposition = store.claim(ident, "m213-fingerprint", lease_owner=owner)
     assert disposition == "acquired"
-    return ident, owner
+    assert record.lease_token is not None
+    return ident, owner, record.lease_token
 
 
 def counts(store, identity):
@@ -112,9 +113,9 @@ def counts(store, identity):
             return len(rows), cur.fetchone()[0]
 
 
-def commit(context, identity, owner, fault=None):
+def commit(context, identity, owner, lease_token, fault=None):
     return context[1].commit_claimed_effect(
-        identity, "m213-fingerprint", owner,
+        identity, "m213-fingerprint", owner, lease_token,
         {"source": "test business mutation"},
         {"event": "synthetic notification", "idempotencyKey": identity.idempotency_key},
         fault=fault,
@@ -124,14 +125,14 @@ def commit(context, identity, owner, fault=None):
 @pytest.mark.parametrize("fault", ["after_business", "after_outbox"])
 def test_atomic_fault_rollback_and_retry(context, fault):
     store, _, _ = context
-    identity, owner = new_claim(context)
+    identity, owner, lease_token = new_claim(context)
     with pytest.raises(InjectedRollback):
-        commit(context, identity, owner, fault=fault)
+        commit(context, identity, owner, lease_token, fault=fault)
     assert counts(store, identity) == (0, 0)
     retained = store.get(identity)
     assert retained.status.value == "in_progress"
     assert retained.response_body is None
-    effect = commit(context, identity, owner)
+    effect = commit(context, identity, owner, lease_token)
     assert counts(store, identity) == (1, 1)
     replay, disposition = store.claim(identity, "m213-fingerprint")
     assert disposition == "replay"
@@ -139,14 +140,14 @@ def test_atomic_fault_rollback_and_retry(context, fault):
         "effectId": str(effect.effect_id), "eventId": str(effect.event_id)
     }
     with pytest.raises(CoordinationRejected):
-        commit(context, identity, owner)
+        commit(context, identity, owner, lease_token)
     assert counts(store, identity) == (1, 1)
 
 
 def test_rejected_stale_worker_cannot_publish_after_reclaim(context):
     import psycopg
     store, _, _ = context
-    identity, old_owner = new_claim(context)
+    identity, old_owner, old_token = new_claim(context)
     with psycopg.connect(store.dsn) as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -157,21 +158,22 @@ def test_rejected_stale_worker_cannot_publish_after_reclaim(context):
                 identity.as_tuple(),
             )
     new_owner = "m213-new-owner"
-    _, disposition = store.claim(identity, "m213-fingerprint", lease_owner=new_owner)
+    replacement, disposition = store.claim(identity, "m213-fingerprint", lease_owner=new_owner)
     assert disposition == "acquired"
+    assert replacement.lease_token is not None and replacement.lease_token != old_token
     with pytest.raises(CoordinationRejected):
-        commit(context, identity, old_owner)
+        commit(context, identity, old_owner, old_token)
     assert counts(store, identity) == (0, 0)
-    commit(context, identity, new_owner)
+    commit(context, identity, new_owner, replacement.lease_token)
     assert counts(store, identity) == (1, 1)
 
 
 def test_competing_same_owner_completions_are_serialized(context):
     store, _, _ = context
-    identity, owner = new_claim(context)
+    identity, owner, lease_token = new_claim(context)
     def worker(_):
         try:
-            return commit(context, identity, owner)
+            return commit(context, identity, owner, lease_token)
         except CoordinationRejected:
             return None
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -182,17 +184,18 @@ def test_competing_same_owner_completions_are_serialized(context):
 
 def test_fingerprint_mismatch_blocks_business_and_outbox(context):
     store, coordinator, _ = context
-    identity, owner = new_claim(context)
+    identity, owner, lease_token = new_claim(context)
     with pytest.raises(CoordinationRejected):
         coordinator.commit_claimed_effect(
-            identity, "other-fingerprint", owner, {"value": 1}, {"outbound": 1})
+            identity, "other-fingerprint", owner, lease_token,
+            {"value": 1}, {"outbound": 1})
     assert counts(store, identity) == (0, 0)
 
 
 def test_outbox_lease_fencing_release_and_ack(context):
     store, coordinator, _ = context
-    identity, owner = new_claim(context)
-    committed = commit(context, identity, owner)
+    identity, owner, lease_token = new_claim(context)
+    committed = commit(context, identity, owner, lease_token)
     leased = coordinator.lease_next("worker-A")
     assert leased is not None and leased.event_id == committed.event_id
     assert leased.attempts == 1
@@ -211,8 +214,8 @@ def test_outbox_lease_fencing_release_and_ack(context):
 def test_crash_after_external_send_before_ack_needs_downstream_dedup(context):
     import psycopg
     store, coordinator, _ = context
-    identity, owner = new_claim(context)
-    committed = commit(context, identity, owner)
+    identity, owner, lease_token = new_claim(context)
+    committed = commit(context, identity, owner, lease_token)
     first = coordinator.lease_next("sender-before-crash", lease_seconds=60)
     assert first.event_id == committed.event_id
     # Simulated external send succeeded. The process crashed before ack.
@@ -238,8 +241,8 @@ def test_crash_after_external_send_before_ack_needs_downstream_dedup(context):
 def test_business_and_outbox_survive_idempotency_tombstone_deletion(context):
     import psycopg
     store, _, _ = context
-    identity, owner = new_claim(context)
-    commit(context, identity, owner)
+    identity, owner, lease_token = new_claim(context)
+    commit(context, identity, owner, lease_token)
     with psycopg.connect(store.dsn) as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -259,18 +262,18 @@ def test_scope_isolation_same_key_different_tenant(context):
     store, _, _ = context
     shared = "m213-shared-" + str(uuid4())
     common_client, common_principal = uuid4(), uuid4()
-    a, oa = new_claim(
+    a, oa, ta = new_claim(
         context, tenant=uuid4(), client=common_client,
         principal=common_principal, key=shared,
     )
-    b, ob = new_claim(
+    b, ob, tb = new_claim(
         context, tenant=uuid4(), client=common_client,
         principal=common_principal, key=shared,
     )
     assert a.tenant_id != b.tenant_id
     assert a.client_id == b.client_id and a.principal_id == b.principal_id
-    committed_a = commit(context, a, oa)
-    committed_b = commit(context, b, ob)
+    committed_a = commit(context, a, oa, ta)
+    committed_b = commit(context, b, ob, tb)
     assert committed_a.effect_id != committed_b.effect_id
     assert counts(store, a) == (1, 1)
     assert counts(store, b) == (1, 1)

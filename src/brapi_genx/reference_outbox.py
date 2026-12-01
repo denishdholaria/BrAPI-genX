@@ -71,7 +71,7 @@ class ReferenceOutboxCoordinator:
             conn.execute(sql)
 
     def commit_claimed_effect(
-        self, identity: Any, fingerprint: str, lease_owner: str,
+        self, identity: Any, fingerprint: str, lease_owner: str, lease_token: UUID,
         business_value: Any, event_payload: Any, *, fault: str | None = None
     ) -> CommittedEffect:
         """Commit business fact, outbox event, and replay outcome in ONE transaction.
@@ -83,14 +83,16 @@ class ReferenceOutboxCoordinator:
         if fault not in (None, "after_business", "after_outbox"):
             raise ValueError("unsupported test fault")
         if (not isinstance(fingerprint, str) or not fingerprint
-                or not isinstance(lease_owner, str) or not lease_owner):
+                or not isinstance(lease_owner, str) or not lease_owner
+                or not isinstance(lease_token, UUID)):
             raise CoordinationRejected("missing claim credentials")
         effect_id, event_id = uuid4(), uuid4()
         with psycopg.connect(self.store.dsn) as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT request_fingerprint, status, lease_owner, lease_expires_at "
+                        "SELECT request_fingerprint, status, lease_owner, lease_token, "
+                        "(lease_expires_at > clock_timestamp()) AS lease_valid "
                         "FROM genx_idempotency_records "
                         "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
                         "AND operation_id=%s AND idempotency_key=%s FOR UPDATE",
@@ -98,8 +100,8 @@ class ReferenceOutboxCoordinator:
                     )
                     row = cur.fetchone()
                     if (row is None or row[0] != fingerprint or row[1] != "in_progress"
-                            or row[2] != lease_owner or row[3] is None
-                            or row[3] <= datetime.now(timezone.utc)):
+                            or row[2] != lease_owner or row[3] != lease_token
+                            or row[4] is not True):
                         raise CoordinationRejected("missing, mismatched or stale execution lease")
                     cur.execute(
                         "INSERT INTO genx_reference_business_effects "
@@ -126,16 +128,17 @@ class ReferenceOutboxCoordinator:
                         "completed_at=%s, response_http_status=202, "
                         "response_body=%s, response_content_type='application/json', "
                         "response_headers=NULL, response_expires_at=%s, "
-                        "tombstone_expires_at=%s, lease_owner=NULL, "
-                        "lease_expires_at=NULL, updated_at=%s "
+                        "tombstone_expires_at=%s, lease_owner=NULL, lease_token=NULL, "
+                        "lease_expires_at=NULL, updated_at=clock_timestamp() "
                         "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
                         "AND operation_id=%s AND idempotency_key=%s "
                         "AND status='in_progress' AND request_fingerprint=%s "
-                        "AND lease_owner=%s",
+                        "AND lease_owner=%s AND lease_token=%s "
+                        "AND lease_expires_at>clock_timestamp()",
                         (now, Jsonb({"effectId": str(effect_id), "eventId": str(event_id)}),
                          now + self.store.response_ttl,
-                         now + self.store.tombstone_ttl, now,
-                         *identity.as_tuple(), fingerprint, lease_owner),
+                         now + self.store.tombstone_ttl,
+                         *identity.as_tuple(), fingerprint, lease_owner, lease_token),
                     )
                     if cur.rowcount != 1:
                         raise CoordinationRejected("lost execution lease before completion")
