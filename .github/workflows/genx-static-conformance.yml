@@ -12,6 +12,9 @@ on:
       - 'docs/assessment/**'
       # Include new assurance scripts without a separate manual allowlist update.
       - 'Scripts/**'
+      - 'src/brapi_genx/reference_outbox.py'
+      - 'migrations/0002_reference_transactional_outbox.sql'
+      - 'tests/test_reference_outbox_postgres.py'
       - 'Scripts/checkGenXConformance.py'
       - 'Scripts/checkGenXEndpointCatalog.py'
       - 'Scripts/checkEndpointRegistry.py'
@@ -92,6 +95,9 @@ on:
       - 'docs/assessment/**'
       # Include new assurance scripts without a separate manual allowlist update.
       - 'Scripts/**'
+      - 'src/brapi_genx/reference_outbox.py'
+      - 'migrations/0002_reference_transactional_outbox.sql'
+      - 'tests/test_reference_outbox_postgres.py'
       - 'Scripts/checkGenXConformance.py'
       - 'Scripts/checkGenXEndpointCatalog.py'
       - 'Scripts/checkEndpointRegistry.py'
@@ -219,6 +225,8 @@ jobs:
         run: python Scripts/test_capability_client_candidate.py
       - name: Run replay access-boundary mutation tests (synthetic authority)
         run: python Scripts/test_replay_boundary.py
+      - name: Guard reference transactional-outbox PostgreSQL workflow coverage
+        run: python Scripts/test_outbox_workflow_scope.py
       - name: Run job idempotency concurrency tests
         run: python Scripts/test_job_idempotency.py
       - name: Run Python digest golden vectors
