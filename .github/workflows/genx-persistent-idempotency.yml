@@ -15,6 +15,9 @@ on:
       - 'tests/test_reference_receiver_postgres.py'
       - 'Scripts/reference_receiver_http.py'
       - 'tests/test_reference_receiver_http_postgres.py'
+      - 'src/brapi_genx/reference_recovery.py'
+      - 'migrations/0004_reference_outbox_recovery.sql'
+      - 'tests/test_reference_recovery_postgres.py'
       - 'Scripts/test_replay_boundary.py'
       - 'tests/test_replay_boundary_postgres.py'
       - 'migrations/0001_idempotency_state.sql'
@@ -36,6 +39,9 @@ on:
       - 'tests/test_reference_receiver_postgres.py'
       - 'Scripts/reference_receiver_http.py'
       - 'tests/test_reference_receiver_http_postgres.py'
+      - 'src/brapi_genx/reference_recovery.py'
+      - 'migrations/0004_reference_outbox_recovery.sql'
+      - 'tests/test_reference_recovery_postgres.py'
       - 'Scripts/test_replay_boundary.py'
       - 'tests/test_replay_boundary_postgres.py'
       - 'migrations/0001_idempotency_state.sql'
@@ -102,6 +108,8 @@ jobs:
         run: python -m pytest tests/test_reference_receiver_postgres.py -q
       - name: Verify separate-postgres loopback transport loss and durable reconciliation
         run: python -m pytest tests/test_reference_receiver_http_postgres.py -q
+      - name: Verify bounded retries, dead-letter quarantine and reviewed recovery on independent PostgreSQL
+        run: python -m pytest tests/test_reference_recovery_postgres.py -q
       - name: Verify independent process claims and application restart readback
         run: python Scripts/verify_idempotency_multiprocess.py --disposable-db
       - name: Set up Bun for shared TypeScript store regression
