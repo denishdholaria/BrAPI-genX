@@ -25,11 +25,13 @@ function ident() {
 function pythonPayload(identity: ReturnType<typeof ident>, fingerprint: string,
                        owner = "python-worker", leaseSeconds = 2) {
   return {
-    tenant: identity.tenantId,
-    client: identity.clientId,
-    principal: identity.principalId,
-    operation: identity.operationId,
-    key: identity.idempotencyKey,
+    identity: {
+      tenant: identity.tenantId,
+      client: identity.clientId,
+      principal: identity.principalId,
+      operation: identity.operationId,
+      key: identity.idempotencyKey,
+    },
     fingerprint,
     owner,
     leaseSeconds,
