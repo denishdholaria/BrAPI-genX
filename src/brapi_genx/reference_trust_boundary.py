@@ -16,7 +16,6 @@ from uuid import UUID
 from .reference_provenance import (
     Provenance, _FIELDS, _HEX, _key, _DOMAIN, canonical, verify_claim,
 )
-from .reference_receipt_evidence import verify_snapshot
 
 _KEY_ID = re.compile(r"[A-Za-z0-9_.:-]{1,64}\Z")
 _SIGN_DOMAIN = b"genx-disposable-receipt-rotating-v1\n"
@@ -139,6 +138,7 @@ def enforce_key_separation(receipt_ring: KeyRing, audit_ring: KeyRing) -> None:
 
 
 def make_versioned_witness(bundle: dict, epoch: KeyEpoch, *, sealed_at: int) -> dict:
+    from .reference_receipt_evidence import verify_snapshot
     if (epoch.purpose != "audit" or type(sealed_at) is not int
             or sealed_at < epoch.valid_from or sealed_at >= epoch.valid_until
             or epoch.revoked_at is not None and sealed_at >= epoch.revoked_at
@@ -158,6 +158,7 @@ def make_versioned_witness(bundle: dict, epoch: KeyEpoch, *, sealed_at: int) -> 
 
 def verify_versioned_witness(bundle: Any, witness: Any, ring: KeyRing, *,
                              wall_now: int, authority_now: int) -> bool:
+    from .reference_receipt_evidence import verify_snapshot
     if not isinstance(ring, KeyRing) or ring.purpose != "audit":
         raise ValueError("audit-purpose key ring required")
     if (not clock_consistent(wall_now, authority_now)
