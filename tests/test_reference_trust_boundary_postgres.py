@@ -227,7 +227,6 @@ def test_compromised_active_key_can_forge_missing_but_never_ack(
     assert received(environment, src, eid) == (0, 0)
     # If declared compromised (synthetic revocation), a fresh quarantine
     # cannot be requeued using that old shared secret.
-    recovery, _, _, _, _ = setup_event(environment, evidence_context)
     # No production compromise detection is asserted by this test.
 
 
