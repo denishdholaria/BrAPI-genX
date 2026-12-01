@@ -38,6 +38,18 @@ class MultiprocessIdempotencyContractTests(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaises(AssertionError):
                 runner.assert_dispositions(wrong, ["acquired", "in_progress"])
 
+    def test_worker_protocol_exposes_claim_tokens_and_structured_lost_ownership(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parent / "verify_idempotency_multiprocess.py").read_text(
+            encoding="utf-8")
+        self.assertIn('"leaseToken": str(rec.lease_token)', source)
+        self.assertIn('uuid.UUID(payload["leaseToken"])', source)
+        self.assertIn('LeaseOwnershipLostError as exc', source)
+        self.assertIn('"error": exc.code', source)
+        self.assertIn('choices=("claim", "complete", "fail", "get")', source)
+        self.assertIn("same-owner-stale-complete-fail-forged-token-and-raw-readback", source)
+        self.assertIn("strict-expiry-before-takeover-and-recovery", source)
+
     def test_worker_payload_scopes_fingerprint_and_lease_owner(self):
         identity = runner.new_identity("pinned", "sample")
         data = runner.make_payload(identity, fingerprint="fp-xyz", owner="proc-2",
