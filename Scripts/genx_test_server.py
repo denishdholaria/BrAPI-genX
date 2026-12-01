@@ -49,12 +49,14 @@ try:
         PostgresIdempotencyStore,
         IdempotencyIdentity,
         IdempotencyStatus,
+        LeaseOwnershipLostError,
     )
     _IDEMPOTENCY_IMPORT_ERROR = None
 except Exception as _exc:  # pragma: no cover - optional dependency guard
     PostgresIdempotencyStore = None
     IdempotencyIdentity = None
     IdempotencyStatus = None
+    LeaseOwnershipLostError = None
     _IDEMPOTENCY_IMPORT_ERROR = _exc
 import threading
 import time
@@ -238,14 +240,31 @@ class Store:
             # acquired
             with self.lock:
                 job = self._create_unlocked(job_type, parameters, key)
+            if record.lease_token is None:
+                with self.lock:
+                    self.jobs.pop(job["jobDbId"], None)
+                return None, "in_progress"
             try:
                 pg.complete(
-                    identity, body_canonical, 202, copy.deepcopy(job),
-                    "application/json",
+                    identity, body_canonical, record.lease_token, 202,
+                    copy.deepcopy(job), "application/json",
                 )
+            except LeaseOwnershipLostError:
+                # A replacement claimant owns the durable record. Do not
+                # publish this stale worker's in-memory job as the accepted result.
+                with self.lock:
+                    self.jobs.pop(job["jobDbId"], None)
+                return None, "in_progress"
             except Exception:
                 try:
-                    pg.fail(identity, retryable=True, failure_kind="server_error")
+                    pg.fail(
+                        identity, body_canonical, record.lease_token,
+                        retryable=True, failure_kind="server_error",
+                    )
+                except LeaseOwnershipLostError:
+                    with self.lock:
+                        self.jobs.pop(job["jobDbId"], None)
+                    return None, "in_progress"
                 except Exception:
                     pass
             with self.lock:
