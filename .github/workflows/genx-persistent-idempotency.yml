@@ -7,6 +7,9 @@ on:
       - 'Scripts/test_idempotency_multiprocess_contract.py'
       - 'src/brapi_genx/idempotency.py'
       - 'src/brapi_genx/replay_boundary.py'
+      - 'src/brapi_genx/reference_outbox.py'
+      - 'migrations/0002_reference_transactional_outbox.sql'
+      - 'tests/test_reference_outbox_postgres.py'
       - 'Scripts/test_replay_boundary.py'
       - 'tests/test_replay_boundary_postgres.py'
       - 'migrations/0001_idempotency_state.sql'
@@ -20,6 +23,9 @@ on:
       - 'Scripts/test_idempotency_multiprocess_contract.py'
       - 'src/brapi_genx/idempotency.py'
       - 'src/brapi_genx/replay_boundary.py'
+      - 'src/brapi_genx/reference_outbox.py'
+      - 'migrations/0002_reference_transactional_outbox.sql'
+      - 'tests/test_reference_outbox_postgres.py'
       - 'Scripts/test_replay_boundary.py'
       - 'tests/test_replay_boundary_postgres.py'
       - 'migrations/0001_idempotency_state.sql'
@@ -67,6 +73,8 @@ jobs:
         run: python -m pytest tests/test_replay_boundary_postgres.py -q
       - name: Run existing persistent-store regression suite on disposable PostgreSQL
         run: python -m pytest tests/test_idempotency_postgres.py -q
+      - name: Verify transactional business, outbox, lease fencing and crash recovery on PostgreSQL
+        run: python -m pytest tests/test_reference_outbox_postgres.py -q
       - name: Verify independent process claims and application restart readback
         run: python Scripts/verify_idempotency_multiprocess.py --disposable-db
       - name: Set up Bun for shared TypeScript store regression
