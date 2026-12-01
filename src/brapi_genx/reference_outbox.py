@@ -8,6 +8,7 @@ production callers must enforce a single authoritative write path.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -52,6 +53,11 @@ class ReferenceOutboxCoordinator:
     def __init__(self, store: Any):
         if not isinstance(getattr(store, "dsn", None), str) or not store.dsn:
             raise ValueError("PostgreSQL-backed store required")
+        # Never allow this experimental business/outbox adapter to run against
+        # an arbitrary DSN, even if it was accidentally imported by a service.
+        if (os.environ.get("GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED") != "1"
+                or os.environ.get("GENX_IDEMPOTENCY_DSN") != store.dsn):
+            raise ValueError("reference outbox requires an explicitly isolated test database")
         self.store = store
         if (store.response_ttl <= timedelta(0)
                 or store.tombstone_ttl <= store.response_ttl):
