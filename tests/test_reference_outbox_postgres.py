@@ -168,6 +168,31 @@ def test_rejected_stale_worker_cannot_publish_after_reclaim(context):
     assert counts(store, identity) == (1, 1)
 
 
+def test_same_owner_string_reuse_cannot_commit_with_stale_token(context):
+    import psycopg
+    store, _, _ = context
+    identity, owner, old_token = new_claim(context)
+    with psycopg.connect(store.dsn) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE genx_idempotency_records SET lease_expires_at="
+                "clock_timestamp()-interval '1 second' "
+                "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                "AND operation_id=%s AND idempotency_key=%s",
+                identity.as_tuple(),
+            )
+    replacement, disposition = store.claim(
+        identity, "m213-fingerprint", lease_owner=owner)
+    assert disposition == "acquired"
+    assert replacement.lease_token is not None
+    assert replacement.lease_token != old_token
+    with pytest.raises(CoordinationRejected):
+        commit(context, identity, owner, old_token)
+    assert counts(store, identity) == (0, 0)
+    commit(context, identity, owner, replacement.lease_token)
+    assert counts(store, identity) == (1, 1)
+
+
 def test_competing_same_owner_completions_are_serialized(context):
     store, _, _ = context
     identity, owner, lease_token = new_claim(context)
