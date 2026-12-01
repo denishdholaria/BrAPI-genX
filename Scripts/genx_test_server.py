@@ -56,7 +56,8 @@ except Exception as _exc:  # pragma: no cover - optional dependency guard
     PostgresIdempotencyStore = None
     IdempotencyIdentity = None
     IdempotencyStatus = None
-    LeaseOwnershipLostError = None
+    class LeaseOwnershipLostError(RuntimeError):
+        pass
     _IDEMPOTENCY_IMPORT_ERROR = _exc
 import threading
 import time

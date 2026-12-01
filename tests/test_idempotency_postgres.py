@@ -196,6 +196,43 @@ def test_expired_lease_is_rejected_before_takeover(store):
                    {"accepted": "B"})
 
 
+def test_wrong_fingerprint_does_not_consume_current_token(store):
+    ident = make_identity()
+    claimed, disposition = store.claim(ident, "correct-fingerprint")
+    assert disposition == "acquired" and claimed.lease_token is not None
+    with pytest.raises(LeaseOwnershipLostError):
+        store.complete(ident, "wrong-fingerprint", claimed.lease_token, 202,
+                       {"must": "not-write"})
+    unchanged = store.get(ident)
+    assert unchanged.status == IdempotencyStatus.IN_PROGRESS
+    assert unchanged.lease_token == claimed.lease_token
+    assert unchanged.response_body is None
+    store.complete(ident, "correct-fingerprint", claimed.lease_token, 202,
+                   {"recovered": True})
+
+
+def test_legacy_unfenced_completion_fails_closed_after_migration(store):
+    ident = make_identity()
+    claimed, disposition = store.claim(ident, "legacy-fingerprint")
+    assert disposition == "acquired" and claimed.lease_token is not None
+    import psycopg
+    with psycopg.connect(DSN) as conn:
+        with pytest.raises(psycopg.errors.CheckViolation,
+                           match="inactive idempotency state cannot retain a lease token"):
+            conn.execute(
+                "UPDATE genx_idempotency_records SET status='completed' "
+                "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                "AND operation_id=%s AND idempotency_key=%s",
+                ident.as_tuple(),
+            )
+        conn.rollback()
+    unchanged = store.get(ident)
+    assert unchanged.status == IdempotencyStatus.IN_PROGRESS
+    assert unchanged.lease_token == claimed.lease_token
+    store.complete(ident, "legacy-fingerprint", claimed.lease_token, 202,
+                   {"new-client": True})
+
+
 def test_tenant_isolation(store):
     ident_a = make_identity()
     ident_b = IdempotencyIdentity(
