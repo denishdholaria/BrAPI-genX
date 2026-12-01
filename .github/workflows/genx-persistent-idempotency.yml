@@ -29,6 +29,10 @@ on:
       - 'Scripts/reference_audit_witness.py'
       - 'Scripts/test_reference_provenance.py'
       - 'tests/test_reference_provenance_postgres.py'
+      - 'src/brapi_genx/reference_trust_boundary.py'
+      - 'src/brapi_genx/reference_trust_review.py'
+      - 'Scripts/test_reference_trust_boundary.py'
+      - 'tests/test_reference_trust_boundary_postgres.py'
       - 'Scripts/test_replay_boundary.py'
       - 'tests/test_replay_boundary_postgres.py'
       - 'migrations/0001_idempotency_state.sql'
@@ -64,6 +68,10 @@ on:
       - 'Scripts/reference_audit_witness.py'
       - 'Scripts/test_reference_provenance.py'
       - 'tests/test_reference_provenance_postgres.py'
+      - 'src/brapi_genx/reference_trust_boundary.py'
+      - 'src/brapi_genx/reference_trust_review.py'
+      - 'Scripts/test_reference_trust_boundary.py'
+      - 'tests/test_reference_trust_boundary_postgres.py'
       - 'Scripts/test_replay_boundary.py'
       - 'tests/test_replay_boundary_postgres.py'
       - 'migrations/0001_idempotency_state.sql'
@@ -136,6 +144,8 @@ jobs:
         run: python -m pytest tests/test_reference_receipt_evidence_postgres.py -q
       - name: Verify pinned source, independent receipt MAC, freshness, replay and detached witness on dual PostgreSQL
         run: python -m pytest tests/test_reference_provenance_postgres.py -q
+      - name: Verify guarded source enrollment, key rotation, clock drift and key-compromise limits on dual PostgreSQL
+        run: python -m pytest tests/test_reference_trust_boundary_postgres.py -q
       - name: Verify independent process claims and application restart readback
         run: python Scripts/verify_idempotency_multiprocess.py --disposable-db
       - name: Set up Bun for shared TypeScript store regression
