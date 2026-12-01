@@ -67,6 +67,17 @@ def context():
                     )
 
 
+def test_reference_adapter_refuses_nonisolated_database(context, monkeypatch):
+    store, _, _ = context
+    monkeypatch.delenv("GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED")
+    with pytest.raises(ValueError, match="isolated test database"):
+        ReferenceOutboxCoordinator(store)
+    monkeypatch.setenv("GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED", "1")
+    monkeypatch.setenv("GENX_IDEMPOTENCY_DSN", "postgresql://not-this-database")
+    with pytest.raises(ValueError, match="isolated test database"):
+        ReferenceOutboxCoordinator(store)
+
+
 def new_claim(context, *, tenant=None, principal=None, key=None):
     store, _, identities = context
     ident = IdempotencyIdentity(
