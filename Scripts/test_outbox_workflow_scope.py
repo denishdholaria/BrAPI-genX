@@ -26,6 +26,13 @@ REQUIRED_PATHS = frozenset((
     "migrations/0005_reference_receipt_evidence.sql",
     "Scripts/reference_recovery_audit.py",
     "tests/test_reference_receipt_evidence_postgres.py",
+    "src/brapi_genx/reference_provenance.py",
+    "src/brapi_genx/reference_provenance_review.py",
+    "migrations/0006_reference_receipt_provenance.sql",
+    "Scripts/reference_receiver_attest.py",
+    "Scripts/reference_audit_witness.py",
+    "Scripts/test_reference_provenance.py",
+    "tests/test_reference_provenance_postgres.py",
     ".github/workflows/genx-persistent-idempotency.yml",
 ))
 REQUIRED_STEPS = (
@@ -34,6 +41,7 @@ REQUIRED_STEPS = (
     "python -m pytest tests/test_reference_receiver_http_postgres.py -q",
     "python -m pytest tests/test_reference_recovery_postgres.py -q",
     "python -m pytest tests/test_reference_receipt_evidence_postgres.py -q",
+    "python -m pytest tests/test_reference_provenance_postgres.py -q",
     "python -m pytest tests/test_idempotency_postgres.py -q",
     "python Scripts/verify_idempotency_multiprocess.py --disposable-db",
     "bun test store.test.ts",
