@@ -1,0 +1,273 @@
+{
+  "schemaVersion": 1,
+  "recordType": "genx-d22-protected-recovery-boundary-candidate",
+  "decisionId": "D-22",
+  "status": "draft-not-authorized",
+  "evidenceClass": "architecture-proposal-only",
+  "runtimeProof": "absent",
+  "databaseRoleProof": "absent",
+  "twoTenantProof": "not-run-pending-maintainer",
+  "externalConformance": "absent",
+  "normativeChange": false,
+  "ownerDecisionRequired": true,
+  "baselineCommit": "7e39cb4cdb77bc3b9183f7f199562291501f3dd0",
+  "scope": "reference-recovery-boundary-design-only",
+  "sourceReferences": [
+    "docs/governance/BRAPI-GENX-PROJECT-DECISION-AUTHORITY.md",
+    "docs/assessment/BRAPI-GENX-MISSION-208-D22-SECURITY-BOUNDARY-DECISION-PACKET.md",
+    "docs/assessment/BRAPI-GENX-MISSION-219-TRUST-KEY-CLOCK-THREAT-MODEL.md",
+    "docs/assessment/BRAPI-GENX-MISSION-220-D22-RECOVERY-TRANSITION-DECISION-PACKAGE.md",
+    "docs/assessment/BRAPI-GENX-MISSION-221-RECOVERY-REACHABILITY-NEGATIVE-EVIDENCE.md",
+    ".github/workflows/genx-persistent-idempotency.yml",
+    "migrations/0001_idempotency_state.sql",
+    "migrations/0002_reference_transactional_outbox.sql",
+    "migrations/0003_reference_receiver_inbox.sql",
+    "migrations/0004_reference_outbox_recovery.sql",
+    "migrations/0005_reference_receipt_evidence.sql",
+    "migrations/0006_reference_receipt_provenance.sql",
+    "src/brapi_genx/reference_outbox.py",
+    "src/brapi_genx/reference_recovery.py",
+    "src/brapi_genx/reference_receipt_evidence.py",
+    "src/brapi_genx/reference_provenance_review.py",
+    "src/brapi_genx/reference_trust_review.py",
+    "tests/test_reference_reachability_postgres.py"
+  ],
+  "evidenceFindings": [
+    {
+      "id": "F-01",
+      "claim": "ci_sender_principal_is_postgres_container_superuser",
+      "source": ".github/workflows/genx-persistent-idempotency.yml",
+      "status": "source-confirmed"
+    },
+    {
+      "id": "F-02",
+      "claim": "reference_recovery_classes_share_sender_test_dsn",
+      "source": "src/brapi_genx/reference_outbox.py",
+      "status": "source-confirmed"
+    },
+    {
+      "id": "F-03",
+      "claim": "reference_migrations_have_no_role_grant_or_rls_enforcement",
+      "source": "migrations/0001_idempotency_state.sql",
+      "status": "source-confirmed"
+    },
+    {
+      "id": "F-04",
+      "claim": "outbox_tenant_ownership_is_resolved_through_business_effect",
+      "source": "migrations/0002_reference_transactional_outbox.sql",
+      "status": "source-confirmed"
+    },
+    {
+      "id": "F-05",
+      "claim": "source_binding_is_not_an_independent_tenant_identity_registry",
+      "source": "migrations/0006_reference_receipt_provenance.sql",
+      "status": "source-confirmed"
+    },
+    {
+      "id": "F-06",
+      "claim": "review_audit_is_not_database_enforced_append_only",
+      "source": "migrations/0004_reference_outbox_recovery.sql",
+      "status": "source-confirmed"
+    }
+  ],
+  "roles": [
+    {
+      "name": "genx_schema_owner",
+      "login": false,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassRls": false,
+      "noinherit": true,
+      "tableOwner": true,
+      "runtimeUse": false,
+      "directDml": "migration-only",
+      "ownerRoleMemberships": []
+    },
+    {
+      "name": "genx_recovery_function_owner",
+      "login": false,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassRls": false,
+      "noinherit": true,
+      "tableOwner": false,
+      "runtimeUse": false,
+      "directDml": "minimum-routine-grants-only",
+      "ownerRoleMemberships": []
+    },
+    {
+      "name": "genx_api_runtime",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassRls": false,
+      "noinherit": true,
+      "tableOwner": false,
+      "runtimeUse": true,
+      "directDml": "no-recovery-table-dml",
+      "ownerRoleMemberships": []
+    },
+    {
+      "name": "genx_outbox_worker",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassRls": false,
+      "noinherit": true,
+      "tableOwner": false,
+      "runtimeUse": true,
+      "directDml": "no-direct-table-dml",
+      "ownerRoleMemberships": []
+    },
+    {
+      "name": "genx_recovery_executor",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassRls": false,
+      "noinherit": true,
+      "tableOwner": false,
+      "runtimeUse": true,
+      "directDml": "no-direct-table-dml",
+      "ownerRoleMemberships": []
+    },
+    {
+      "name": "genx_recovery_authority",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassRls": false,
+      "noinherit": true,
+      "tableOwner": false,
+      "runtimeUse": true,
+      "directDml": "grant-table-insert-and-revoke-only",
+      "ownerRoleMemberships": []
+    },
+    {
+      "name": "genx_receiver_evidence_issuer",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassRls": false,
+      "noinherit": true,
+      "tableOwner": false,
+      "runtimeUse": true,
+      "directDml": "evidence-table-insert-only",
+      "ownerRoleMemberships": []
+    },
+    {
+      "name": "genx_audit_reader",
+      "login": true,
+      "superuser": false,
+      "createdb": false,
+      "createrole": false,
+      "replication": false,
+      "bypassRls": false,
+      "noinherit": true,
+      "tableOwner": false,
+      "runtimeUse": true,
+      "directDml": "read-only-audit-view",
+      "ownerRoleMemberships": []
+    }
+  ],
+  "procedure": {
+    "name": "genx_private.requeue_quarantined_event",
+    "status": "candidate-only",
+    "securityMode": "SECURITY DEFINER",
+    "ownerRole": "genx_recovery_function_owner",
+    "ownerNoLogin": true,
+    "ownerNotTableOwner": true,
+    "ownerNoBypassRls": true,
+    "fixedSafeSearchPath": true,
+    "schemaQualifiedObjects": true,
+    "revokePublicExecuteInCreationTransaction": true,
+    "executeGrantedOnlyTo": "genx_recovery_executor",
+    "requiresIndependentAuthorizationGrant": true,
+    "requiresIndependentReceiverEvidence": true,
+    "singleUseConsumptionAtomic": true,
+    "tenantDerivedFromStoredBusinessEffect": true,
+    "sourceReceiverBindingCompared": true,
+    "deadLetterStateRequired": true,
+    "setsDelivered": false,
+    "mustNotAccept": [
+      "caller_authorized_boolean",
+      "caller_tenant_as_authority",
+      "raw_receipt_state",
+      "unverified_operator_identity",
+      "session_guc_as_identity"
+    ]
+  },
+  "alternatives": [
+    {
+      "id": "A",
+      "name": "python_wrapper_or_subclass_only",
+      "assessment": "rejected-by-mission-221-negative-evidence"
+    },
+    {
+      "id": "B",
+      "name": "row_level_security_only",
+      "assessment": "insufficient-without-object-privileges-and-role-separation"
+    },
+    {
+      "id": "C",
+      "name": "separate_recovery_database",
+      "assessment": "higher-isolation-alternative-with-cross-database-atomicity-cost"
+    },
+    {
+      "id": "D",
+      "name": "dedicated_executor_and_narrow_database_routine",
+      "assessment": "preferred-candidate-not-adopted"
+    }
+  ],
+  "testPlan": [
+    "runtime_role_attribute_and_membership_inventory",
+    "api_direct_recovery_dml_denied",
+    "worker_cannot_requeue_or_issue_evidence",
+    "recovery_executor_execute_only",
+    "identity_authority_cannot_mutate_outbox",
+    "receiver_evidence_issuer_cannot_issue_operator_grants",
+    "security_definer_acl_search_path_and_temp_shadowing",
+    "atomic_grant_evidence_outbox_audit_transition",
+    "expiry_revocation_replay_and_binding_mismatch",
+    "requeue_never_marks_delivered",
+    "read_only_audit_after_state",
+    "two_tenant_collision_and_non_disclosure"
+  ],
+  "testStatus": "not-run-pending-maintainer",
+  "decisionGates": [
+    {
+      "id": "D-22-A",
+      "ownerApproval": "pending-maintainer"
+    },
+    {
+      "id": "D-22-B",
+      "ownerApproval": "pending-maintainer"
+    },
+    {
+      "id": "D-22-C",
+      "ownerApproval": "pending-maintainer"
+    },
+    {
+      "id": "D-22-D",
+      "ownerApproval": "pending-maintainer"
+    },
+    {
+      "id": "D-22-E",
+      "ownerApproval": "pending-maintainer"
+    }
+  ]
+}
