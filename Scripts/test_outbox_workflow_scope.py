@@ -14,10 +14,14 @@ REQUIRED_PATHS = frozenset((
     "src/brapi_genx/reference_outbox.py",
     "migrations/0002_reference_transactional_outbox.sql",
     "tests/test_reference_outbox_postgres.py",
+    "migrations/0003_reference_receiver_inbox.sql",
+    "Scripts/reference_receiver.py",
+    "tests/test_reference_receiver_postgres.py",
     ".github/workflows/genx-persistent-idempotency.yml",
 ))
 REQUIRED_STEPS = (
     "python -m pytest tests/test_reference_outbox_postgres.py -q",
+    "python -m pytest tests/test_reference_receiver_postgres.py -q",
     "python -m pytest tests/test_idempotency_postgres.py -q",
     "python Scripts/verify_idempotency_multiprocess.py --disposable-db",
     "bun test store.test.ts",
