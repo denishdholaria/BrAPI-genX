@@ -19,6 +19,7 @@ TRUSTED = {
         }
     }
 }
+DEFAULT = object()
 GET = {"operationId": "genxListJobs", "method": "GET", "route": "/genx/v1/jobs"}
 POST = {"operationId": "genxSubmitAsyncJob", "method": "POST", "route": "/genx/v1/jobs"}
 
@@ -46,11 +47,11 @@ class CapabilityClientCandidateTests(unittest.TestCase):
     def setUp(self):
         self.server = fixture()
 
-    def preview(self, document=None, *, cap="jobs", ver="1.0",
+    def preview(self, document=DEFAULT, *, cap="jobs", ver="1.0",
                 operations=("genxListJobs",), job_type=None,
                 trusted=TRUSTED, trusted_job_types=("analysis",)):
         return preview_capability(
-            self.server if document is None else document,
+            self.server if document is DEFAULT else document,
             cap, ver, operations, trusted,
             job_type=job_type, trusted_job_types=trusted_job_types,
         )
