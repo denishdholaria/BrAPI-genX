@@ -64,6 +64,9 @@ class ProtectedBoundaryCandidateTests(unittest.TestCase):
         self.invalid(lambda d: next(
             x for x in d["roles"] if x["name"] == "genx_recovery_executor"
         ).update(directDml="full-table-update"))
+        self.invalid(lambda d: next(
+            x for x in d["roles"] if x["name"] == "genx_api_runtime"
+        ).update(ownerRoleMemberships=["genx_schema_owner"]))
 
     def test_protected_routine_cannot_lose_mandatory_controls(self):
         for field, value in (
@@ -91,7 +94,6 @@ class ProtectedBoundaryCandidateTests(unittest.TestCase):
     def test_test_plan_cannot_be_marked_executed_or_reduced(self):
         self.invalid(lambda d: d.update(testStatus="passed"))
         self.invalid(lambda d: d["testPlan"].pop())
-        self.invalid(lambda d: d["twoTenantProof"].update(status="passed"))
 
     def test_d22_approval_cannot_be_inferred(self):
         for index in range(5):

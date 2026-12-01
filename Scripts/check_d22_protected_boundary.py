@@ -67,6 +67,36 @@ ROLE_NAMES = (
     "genx_receiver_evidence_issuer",
     "genx_audit_reader",
 )
+ROLE_LOGIN = {
+    "genx_schema_owner": False,
+    "genx_recovery_function_owner": False,
+    "genx_api_runtime": True,
+    "genx_outbox_worker": True,
+    "genx_recovery_executor": True,
+    "genx_recovery_authority": True,
+    "genx_receiver_evidence_issuer": True,
+    "genx_audit_reader": True,
+}
+ROLE_TABLE_OWNER = {
+    "genx_schema_owner": True,
+    "genx_recovery_function_owner": False,
+    "genx_api_runtime": False,
+    "genx_outbox_worker": False,
+    "genx_recovery_executor": False,
+    "genx_recovery_authority": False,
+    "genx_receiver_evidence_issuer": False,
+    "genx_audit_reader": False,
+}
+ROLE_DML = {
+    "genx_schema_owner": "migration-only",
+    "genx_recovery_function_owner": "minimum-routine-grants-only",
+    "genx_api_runtime": "no-recovery-table-dml",
+    "genx_outbox_worker": "no-direct-table-dml",
+    "genx_recovery_executor": "no-direct-table-dml",
+    "genx_recovery_authority": "grant-table-insert-and-revoke-only",
+    "genx_receiver_evidence_issuer": "evidence-table-insert-only",
+    "genx_audit_reader": "read-only-audit-view"
+}
 FINDINGS = (
     ("F-01", "ci_sender_principal_is_postgres_container_superuser",
      ".github/workflows/genx-persistent-idempotency.yml"),
@@ -127,25 +157,32 @@ def validate_candidate(document):
     roles = document.get("roles")
     if type(roles) is not list or tuple(x.get("name") for x in roles) != ROLE_NAMES:
         raise ValueError("candidate database role inventory changed")
+    role_fields = {
+        "name", "login", "superuser", "createdb", "createrole",
+        "replication", "bypassRls", "noinherit", "tableOwner",
+        "runtimeUse", "directDml", "ownerRoleMemberships",
+    }
     for role in roles:
+        if type(role) is not dict or set(role) != role_fields:
+            raise ValueError("candidate role fields changed")
+        name = role["name"]
         for field in ("superuser", "createdb", "createrole", "replication", "bypassRls"):
-            if role.get(field) is not False:
+            if role[field] is not False:
                 raise ValueError("candidate role must not gain privileged attribute: "
-                                 + role["name"] + "/" + field)
-        if role.get("noinherit") is not True:
-            raise ValueError("candidate role must remain NOINHERIT: " + role["name"])
-    for name in ("genx_schema_owner", "genx_recovery_function_owner"):
-        role = next(x for x in roles if x["name"] == name)
-        if role["login"] is not False or role["runtimeUse"] is not False:
-            raise ValueError("owner roles must remain NOLOGIN and non-runtime")
-    function_owner = next(x for x in roles
-                          if x["name"] == "genx_recovery_function_owner")
-    if function_owner["tableOwner"] is not False:
-        raise ValueError("function owner must not own protected tables")
-    for name in ROLE_NAMES[2:]:
-        role = next(x for x in roles if x["name"] == name)
-        if role["login"] is not True or role["runtimeUse"] is not True:
-            raise ValueError("service roles must be explicit login roles: " + name)
+                                 + name + "/" + field)
+        if role["noinherit"] is not True:
+            raise ValueError("candidate role must remain NOINHERIT: " + name)
+        if role["ownerRoleMemberships"] != []:
+            raise ValueError("runtime role membership in owner roles is forbidden: " + name)
+        if role["login"] is not ROLE_LOGIN[name]:
+            raise ValueError("role login status changed: " + name)
+        if role["tableOwner"] is not ROLE_TABLE_OWNER[name]:
+            raise ValueError("table ownership changed: " + name)
+        if role["runtimeUse"] is not ROLE_LOGIN[name]:
+            raise ValueError("runtime use status changed: " + name)
+        if role["directDml"] != ROLE_DML[name]:
+            raise ValueError("role direct-DML boundary changed: " + name)
+
 
     proc = document.get("procedure")
     if type(proc) is not dict:

@@ -82,7 +82,8 @@
       "noinherit": true,
       "tableOwner": true,
       "runtimeUse": false,
-      "directDml": "migration-only"
+      "directDml": "migration-only",
+      "ownerRoleMemberships": []
     },
     {
       "name": "genx_recovery_function_owner",
@@ -95,7 +96,8 @@
       "noinherit": true,
       "tableOwner": false,
       "runtimeUse": false,
-      "directDml": "minimum-routine-grants-only"
+      "directDml": "minimum-routine-grants-only",
+      "ownerRoleMemberships": []
     },
     {
       "name": "genx_api_runtime",
@@ -108,7 +110,8 @@
       "noinherit": true,
       "tableOwner": false,
       "runtimeUse": true,
-      "directDml": "no-recovery-table-dml"
+      "directDml": "no-recovery-table-dml",
+      "ownerRoleMemberships": []
     },
     {
       "name": "genx_outbox_worker",
@@ -121,7 +124,8 @@
       "noinherit": true,
       "tableOwner": false,
       "runtimeUse": true,
-      "directDml": "no-direct-table-dml"
+      "directDml": "no-direct-table-dml",
+      "ownerRoleMemberships": []
     },
     {
       "name": "genx_recovery_executor",
@@ -134,7 +138,8 @@
       "noinherit": true,
       "tableOwner": false,
       "runtimeUse": true,
-      "directDml": "no-direct-table-dml"
+      "directDml": "no-direct-table-dml",
+      "ownerRoleMemberships": []
     },
     {
       "name": "genx_recovery_authority",
@@ -147,7 +152,8 @@
       "noinherit": true,
       "tableOwner": false,
       "runtimeUse": true,
-      "directDml": "grant-table-insert-and-revoke-only"
+      "directDml": "grant-table-insert-and-revoke-only",
+      "ownerRoleMemberships": []
     },
     {
       "name": "genx_receiver_evidence_issuer",
@@ -160,7 +166,8 @@
       "noinherit": true,
       "tableOwner": false,
       "runtimeUse": true,
-      "directDml": "evidence-table-insert-only"
+      "directDml": "evidence-table-insert-only",
+      "ownerRoleMemberships": []
     },
     {
       "name": "genx_audit_reader",
@@ -173,7 +180,8 @@
       "noinherit": true,
       "tableOwner": false,
       "runtimeUse": true,
-      "directDml": "read-only-audit-view"
+      "directDml": "read-only-audit-view",
+      "ownerRoleMemberships": []
     }
   ],
   "procedure": {
