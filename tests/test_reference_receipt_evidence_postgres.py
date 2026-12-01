@@ -189,18 +189,25 @@ def test_conflicting_claims_are_held_not_requeued(environment, evidence_context,
     assert verify_snapshot(snap)
 
 
-@pytest.mark.parametrize("claim", [
-    None,
-    {"state": "applied"},
-    {"source_id": "x", "event_id": "bad", "state": "applied",
-     "payload_digest": "not-a-digest"},
-    {"source_id": None, "event_id": None, "state": "unknown",
-     "payload_digest": None},
+@pytest.mark.parametrize("kind", [
+    "none", "incomplete", "missing_digest", "unknown_state",
 ])
-def test_unverifiable_claims_never_requeue(environment, evidence_context, claim):
+def test_unverifiable_claims_never_requeue(environment, evidence_context, kind):
     recovery, reviewer = evidence_context
     src = source(environment)
     eid = quarantine(environment, recovery)
+    claim = {
+        "none": None,
+        "incomplete": {"state": "applied"},
+        "missing_digest": {
+            "source_id": src, "event_id": str(eid),
+            "state": "applied", "payload_digest": "not-a-digest",
+        },
+        "unknown_state": {
+            "source_id": src, "event_id": str(eid),
+            "state": "unknown", "payload_digest": None,
+        },
+    }[kind]
     assert review(reviewer, eid, src, claim) == "held"
     assert row(environment, eid)[0] == "dead_letter"
     snap = audit_snapshot(environment[0].dsn, eid)
