@@ -11,6 +11,16 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 POSTGRES = ROOT / ".github/workflows/genx-persistent-idempotency.yml"
 REQUIRED_PATHS = frozenset((
+    "src/brapi_genx/idempotency.py",
+    "migrations/0001_idempotency_state.sql",
+    "migrations/0007_idempotency_claim_fencing.sql",
+    "Scripts/genx_test_server.py",
+    "Scripts/idempotency/store.ts",
+    "Scripts/idempotency/store.test.ts",
+    "Scripts/verify_idempotency_multiprocess.py",
+    "Scripts/test_idempotency_multiprocess_contract.py",
+    "tests/test_idempotency_postgres.py",
+    "tests/test_replay_boundary_postgres.py",
     "src/brapi_genx/reference_outbox.py",
     "migrations/0002_reference_transactional_outbox.sql",
     "tests/test_reference_outbox_postgres.py",
@@ -50,6 +60,7 @@ REQUIRED_STEPS = (
     "python -m pytest tests/test_reference_trust_boundary_postgres.py -q",
     "python -m pytest tests/test_reference_reachability_postgres.py -q",
     "python -m pytest tests/test_idempotency_postgres.py -q",
+    "python -m pytest tests/test_replay_boundary_postgres.py -q",
     "python Scripts/verify_idempotency_multiprocess.py --disposable-db",
     "bun test store.test.ts",
 )
