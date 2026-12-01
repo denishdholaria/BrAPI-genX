@@ -10,6 +10,9 @@ on:
       - 'src/brapi_genx/reference_outbox.py'
       - 'migrations/0002_reference_transactional_outbox.sql'
       - 'tests/test_reference_outbox_postgres.py'
+      - 'migrations/0003_reference_receiver_inbox.sql'
+      - 'Scripts/reference_receiver.py'
+      - 'tests/test_reference_receiver_postgres.py'
       - 'Scripts/test_replay_boundary.py'
       - 'tests/test_replay_boundary_postgres.py'
       - 'migrations/0001_idempotency_state.sql'
@@ -26,6 +29,9 @@ on:
       - 'src/brapi_genx/reference_outbox.py'
       - 'migrations/0002_reference_transactional_outbox.sql'
       - 'tests/test_reference_outbox_postgres.py'
+      - 'migrations/0003_reference_receiver_inbox.sql'
+      - 'Scripts/reference_receiver.py'
+      - 'tests/test_reference_receiver_postgres.py'
       - 'Scripts/test_replay_boundary.py'
       - 'tests/test_replay_boundary_postgres.py'
       - 'migrations/0001_idempotency_state.sql'
@@ -75,6 +81,8 @@ jobs:
         run: python -m pytest tests/test_idempotency_postgres.py -q
       - name: Verify transactional business, outbox, lease fencing and crash recovery on PostgreSQL
         run: python -m pytest tests/test_reference_outbox_postgres.py -q
+      - name: Test independent receiver durable deduplication and acknowledgment reconciliation
+        run: python -m pytest tests/test_reference_receiver_postgres.py -q
       - name: Verify independent process claims and application restart readback
         run: python Scripts/verify_idempotency_multiprocess.py --disposable-db
       - name: Set up Bun for shared TypeScript store regression
