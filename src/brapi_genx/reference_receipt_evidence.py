@@ -108,6 +108,8 @@ class ReferenceReceiptEvidence:
                "migrations/0005_reference_receipt_evidence.sql").read_text()
         with psycopg.connect(self.dsn) as conn:
             conn.execute(sql)
+            conn.execute((Path(__file__).resolve().parents[2] /
+                          "migrations/0006_reference_receipt_provenance.sql").read_text())
 
     def operator_review_verified(
         self,
@@ -211,10 +213,13 @@ def audit_snapshot(dsn: str, event_id: UUID) -> dict:
             cur.execute(
                 "SELECT r.review_id,r.operator_id,r.receipt_state,"
                 " r.decision,r.reason_code,r.reviewed_at,"
-                " e.source_id,e.expected_digest,e.observed_digest,e.verification"
+                " e.source_id,e.expected_digest,e.observed_digest,e.verification,"
+                " p.receiver_id,p.status,p.receipt_id,p.issued_at,p.challenge_digest"
                 " FROM genx_reference_recovery_reviews r"
                 " LEFT JOIN genx_reference_receipt_evidence e"
                 " ON e.review_id=r.review_id"
+                " LEFT JOIN genx_reference_provenance_reviews p"
+                " ON p.review_id=r.review_id"
                 " WHERE r.event_id=%s"
                 " ORDER BY r.reviewed_at,r.review_id",
                 (event_id,),
@@ -234,6 +239,11 @@ def audit_snapshot(dsn: str, event_id: UUID) -> dict:
             "expectedDigest": r[7],
             "observedDigest": r[8],
             "verification": r[9] if r[9] is not None else "legacy_unverified",
+            "receiverId": r[10],
+            "provenance": r[11] if r[11] is not None else "legacy_unverified",
+            "receiptId": str(r[12]) if r[12] is not None else None,
+            "issuedAt": r[13],
+            "challengeDigest": r[14],
         })
     record = {
         "schema": "genx-reference-audit-v1",
@@ -270,6 +280,25 @@ def verify_snapshot(bundle: Any) -> bool:
         if not isinstance(r, dict):
             return False
         verification = r.get("verification")
+        provenance = r.get("provenance", "legacy_unverified")
+        if provenance != "legacy_unverified":
+            if provenance not in (
+                    "verified", "unverifiable", "scope_conflict",
+                    "challenge_mismatch", "expired", "future", "replayed"):
+                return False
+            if (type(r.get("receiverId")) is not str
+                    or type(r.get("challengeDigest")) is not str
+                    or not _DIGEST.fullmatch(r["challengeDigest"])):
+                return False
+            if provenance != "verified" and (
+                    verification != "unverifiable" or r.get("decision") != "held"
+                    or r.get("receiptId") is not None
+                    or r.get("issuedAt") is not None):
+                return False
+            if provenance == "verified" and (
+                    type(r.get("receiptId")) is not str
+                    or type(r.get("issuedAt")) is not int):
+                return False
         if verification in ("matched", "missing"):
             if r.get("decision") != "requeued":
                 return False
