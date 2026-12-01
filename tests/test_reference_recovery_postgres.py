@@ -60,10 +60,10 @@ def add_event(environment):
     )
     identities.append(identity)
     owner = "m216-claim-" + uuid4().hex
-    _, disposition = store.claim(identity, "m216-fingerprint", lease_owner=owner)
-    assert disposition == "acquired"
+    record, disposition = store.claim(identity, "m216-fingerprint", lease_owner=owner)
+    assert disposition == "acquired" and record.lease_token is not None
     return outbox.commit_claimed_effect(
-        identity, "m216-fingerprint", owner,
+        identity, "m216-fingerprint", owner, record.lease_token,
         {"source": "m216 synthetic business fact"},
         {"event": "m216-notification", "crop": "cotton"},
     )

@@ -147,10 +147,11 @@ def committed_outbox(env):
     identities.append(identity)
     owner = "m214-claim-" + uuid4().hex
     record, disposition = store.claim(identity, FP, lease_owner=owner)
-    assert disposition == "acquired"
+    assert disposition == "acquired" and record.lease_token is not None
     payload = {"event": "reference receiver", "context": {"crop": "cotton"}}
     committed = coordinator.commit_claimed_effect(
-        identity, FP, owner, {"referenceBusinessFact": True}, payload)
+        identity, FP, owner, record.lease_token,
+        {"referenceBusinessFact": True}, payload)
     lease = coordinator.lease_next("m214-dispatch-1", lease_seconds=60)
     assert lease is not None and lease.event_id == committed.event_id
     assert lease.payload == payload
