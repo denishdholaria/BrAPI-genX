@@ -78,11 +78,11 @@ def test_reference_adapter_refuses_nonisolated_database(context, monkeypatch):
         ReferenceOutboxCoordinator(store)
 
 
-def new_claim(context, *, tenant=None, principal=None, key=None):
+def new_claim(context, *, tenant=None, client=None, principal=None, key=None):
     store, _, identities = context
     ident = IdempotencyIdentity(
         tenant_id=tenant or uuid4(),
-        client_id=uuid4(),
+        client_id=client or uuid4(),
         principal_id=principal or uuid4(),
         operation_id="genxSubmitAsyncJob",
         idempotency_key=key or "m213-" + str(uuid4()),
@@ -258,8 +258,17 @@ def test_business_and_outbox_survive_idempotency_tombstone_deletion(context):
 def test_scope_isolation_same_key_different_tenant(context):
     store, _, _ = context
     shared = "m213-shared-" + str(uuid4())
-    a, oa = new_claim(context, key=shared)
-    b, ob = new_claim(context, key=shared)
+    common_client, common_principal = uuid4(), uuid4()
+    a, oa = new_claim(
+        context, tenant=uuid4(), client=common_client,
+        principal=common_principal, key=shared,
+    )
+    b, ob = new_claim(
+        context, tenant=uuid4(), client=common_client,
+        principal=common_principal, key=shared,
+    )
+    assert a.tenant_id != b.tenant_id
+    assert a.client_id == b.client_id and a.principal_id == b.principal_id
     committed_a = commit(context, a, oa)
     committed_b = commit(context, b, ob)
     assert committed_a.effect_id != committed_b.effect_id
