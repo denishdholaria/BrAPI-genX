@@ -321,7 +321,6 @@ export class PostgresIdempotencyStore {
       throw new TypeError("fail requires the UUID lease token returned by claim");
     }
     const status = retryable ? "retryable_failure" : "terminal_failure";
-    const n = now();
     return this.withClient(async (c) => {
       const r = await c.query(
         `UPDATE genx_idempotency_records SET status=$1, failure_kind=$2, failure_info=$3, ` +

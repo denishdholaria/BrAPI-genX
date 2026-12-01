@@ -349,7 +349,6 @@ class PostgresIdempotencyStore:
         if not isinstance(lease_token, uuid.UUID):
             raise ValueError("fail requires the UUID lease token returned by claim")
         status = IdempotencyStatus.RETRYABLE_FAILURE if retryable else IdempotencyStatus.TERMINAL_FAILURE
-        now = datetime.now(timezone.utc)
         with self._connect() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
