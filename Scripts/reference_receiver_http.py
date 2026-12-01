@@ -19,7 +19,7 @@ import psycopg
 
 from reference_receiver import (
     DeliveryConflict, InjectedFailure, InconsistentReceipt, InvalidDelivery,
-    deliver, isolated_dsn, parse_delivery, receipt,
+    deliver, isolated_dsn, parse_delivery, receipt, receipt_evidence,
 )
 
 
@@ -38,8 +38,12 @@ def start_server() -> None:
             # Do not expose challenge values, payloads or connection strings.
             pass
 
-        def reply(self, status: int, state: str) -> None:
-            body = json.dumps({"state": state}, separators=(",", ":")).encode()
+        def reply(self, status: int, state: str, *,
+                  evidence: dict | None = None) -> None:
+            body = json.dumps(
+                evidence if evidence is not None else {"state": state},
+                separators=(",", ":"),
+            ).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -48,7 +52,7 @@ def start_server() -> None:
             self.wfile.write(body)
 
         def do_POST(self) -> None:
-            if self.path not in ("/deliver", "/receipt"):
+            if self.path not in ("/deliver", "/receipt", "/evidence"):
                 self.reply(404, "not-found")
                 return
             supplied = self.headers.get("X-Reference-Test-Token", "")
@@ -75,7 +79,7 @@ def start_server() -> None:
                     object_pairs_hook=unique_keys, parse_constant=reject_nonfinite)
                 if not isinstance(envelope, dict):
                     raise InvalidDelivery("request must be an object")
-                mode = "deliver" if self.path == "/deliver" else "receipt"
+                mode = self.path[1:]
                 if set(envelope) != ({"source_id", "event_id", "payload", "fault"}
                         if mode == "deliver" else {"source_id", "event_id"}):
                     raise InvalidDelivery("invalid request keys")
@@ -89,7 +93,7 @@ def start_server() -> None:
                 source_id, event_id, payload = parse_delivery(
                     envelope.get("source_id"), envelope.get("event_id"),
                     json.dumps(envelope["payload"]) if mode == "deliver" else None,
-                    mode,
+                    "deliver" if mode == "deliver" else "receipt",
                 )
                 if fault == "drop_before_commit":
                     # Simulate a connection loss with NO receiver mutation.
@@ -101,6 +105,10 @@ def start_server() -> None:
                         fault="after_inbox" if fault == "after_inbox" else None)
                     if fault == "after_commit_before_reply" and state == "applied":
                         os._exit(86)  # Durable receiver state, no HTTP acknowledgment.
+                elif mode == "evidence":
+                    claim = receipt_evidence(dsn, source_id, event_id)
+                    self.reply(200, claim["state"], evidence=claim)
+                    return
                 else:
                     state = receipt(dsn, source_id, event_id)
                     if state == "inconsistent":
