@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mission 214: independent-process, PostgreSQL-backed reference receiver.
+"""Mission 214–215: independent-process, PostgreSQL-backed reference receiver.
 
 Standalone implementation: deliberately never imports the sender, its
 idempotency store, or outbox coordinator. No network endpoint, access control,
@@ -39,11 +39,31 @@ class InjectedFailure(Exception):
 
 
 def isolated_dsn(env: dict[str, str]) -> str:
-    dsn = env.get("GENX_IDEMPOTENCY_DSN", "")
-    if (env.get("GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED") != "1"
-            or not isinstance(dsn, str)
-            or not dsn.startswith(("postgresql://", "postgres://"))):
-        raise InvalidDelivery("an explicit disposable PostgreSQL test connection is required")
+    """Require a distinctly addressed, isolated RECEIVER PostgreSQL service.
+
+    The sender data source is never used as a fallback. These guards are for
+    a disposable reference harness, not a production data-source validator.
+    """
+    from urllib.parse import urlsplit
+
+    dsn = env.get("GENX_RECEIVER_DSN", "")
+    sender_dsn = env.get("GENX_IDEMPOTENCY_DSN", "")
+    if (env.get("GENX_RECEIVER_TEST_DATABASE_ISOLATED") != "1"
+            or env.get("GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED") != "1"
+            or not isinstance(dsn, str) or not isinstance(sender_dsn, str)
+            or not dsn.startswith(("postgresql://", "postgres://"))
+            or not sender_dsn.startswith(("postgresql://", "postgres://"))):
+        raise InvalidDelivery("two isolated PostgreSQL test connections required")
+    try:
+        recv = urlsplit(dsn)
+        send = urlsplit(sender_dsn)
+        if (not recv.hostname or not send.hostname or not recv.path.strip("/")
+                or recv.port is None or send.port is None
+                or (recv.hostname, recv.port) == (send.hostname, send.port)
+                or dsn == sender_dsn):
+            raise InvalidDelivery("receiver must be a separate PostgreSQL service")
+    except ValueError:
+        raise InvalidDelivery("invalid disposable database addresses") from None
     return dsn
 
 
