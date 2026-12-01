@@ -10,6 +10,8 @@ on:
       # Governance and assessment files feed scientific/maturity assurance.
       - 'docs/governance/**'
       - 'docs/assessment/**'
+      - 'docs/assessment/BRAPI-GENX-MISSION-222-PROTECTED-RECOVERY-BOUNDARY-ARCHITECTURE.md'
+      - 'docs/assessment/fixtures/mission222_d22_protected_recovery_boundary_candidate.json'
       # Include new assurance scripts without a separate manual allowlist update.
       - 'Scripts/**'
       - 'src/brapi_genx/reference_outbox.py'
@@ -121,6 +123,8 @@ on:
       # Governance and assessment files feed scientific/maturity assurance.
       - 'docs/governance/**'
       - 'docs/assessment/**'
+      - 'docs/assessment/BRAPI-GENX-MISSION-222-PROTECTED-RECOVERY-BOUNDARY-ARCHITECTURE.md'
+      - 'docs/assessment/fixtures/mission222_d22_protected_recovery_boundary_candidate.json'
       # Include new assurance scripts without a separate manual allowlist update.
       - 'Scripts/**'
       - 'src/brapi_genx/reference_outbox.py'
@@ -151,6 +155,8 @@ on:
       - 'tests/test_reference_trust_boundary_postgres.py'
       - 'Scripts/check_d22_recovery_reachability.py'
       - 'Scripts/test_d22_recovery_reachability.py'
+      - 'Scripts/check_d22_protected_boundary.py'
+      - 'Scripts/test_d22_protected_boundary.py'
       - 'tests/test_reference_reachability_postgres.py'
       - 'Scripts/checkGenXConformance.py'
       - 'Scripts/checkGenXEndpointCatalog.py'
