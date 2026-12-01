@@ -221,7 +221,7 @@ class PostgresIdempotencyStore:
         insert_values = (
             *t, request_fingerprint, "sha256", canonicalization_profile,
             IdempotencyStatus.IN_PROGRESS.value, owner, token, self.lease_seconds,
-            0, now, now, None, None, None, None, None, None, None, None,
+            0, now, now, None, None, None, None, None, None, None, None, None,
         )
 
         # 1. Try insert. The database clock defines the lease interval.
