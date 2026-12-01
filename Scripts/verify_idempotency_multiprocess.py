@@ -213,7 +213,7 @@ def run_process_evidence():
         complete = single("complete", {
             **same[0], "leaseToken": winner["leaseToken"], "response": response})
         if complete != {"status": "completed", "response": response,
-                        "httpStatus": 202}:
+                        "httpStatus": 202, "leaseToken": None}:
             raise AssertionError("completed response changed before process exit")
         # A fresh interpreter/process observes the committed response.
         record = single("get", same[0])
@@ -309,7 +309,8 @@ def run_process_evidence():
                 or fenced_row[1] != same_owner
                 or str(fenced_row[2]) != reclaimed["leaseToken"]
                 or fenced_row[3] is not None or fenced_row[4] is not None
-                or fenced_row[5] is not None):
+                or fenced_row[5] is not None
+                or fenced_row[6] != reclaimed["retryCount"]):
             raise AssertionError("stale worker mutated replacement's durable row")
 
         accepted = single("complete", {
