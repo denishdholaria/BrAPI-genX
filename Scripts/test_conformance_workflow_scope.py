@@ -102,6 +102,8 @@ REQUIRED_COMMANDS = {
     "python Scripts/test_outbox_workflow_scope.py",
     "python Scripts/test_reference_provenance.py",
     "python Scripts/test_reference_trust_boundary.py",
+    "python Scripts/check_d22_recovery_transition.py",
+    "python Scripts/test_d22_recovery_transition.py",
     "python Scripts/checkEndpointRegistry.py",
     "python Scripts/auditEndpointRegistrySourceConsistency.py --strict",
     "python Scripts/test_registry_source_consistency.py",

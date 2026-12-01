@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "recordType": "genx-d22-recovery-transition-candidate",
+  "decisionId": "D-22",
+  "status": "draft-not-authorized",
+  "evidenceClass": "governance-review-only",
+  "runtimeProof": "absent",
+  "externalConformance": "absent",
+  "normativeChange": false,
+  "ownerDecisionRequired": true,
+  "baselineCommit": "dc527e34594f9cd01fceb5d9fa1e1301d4a85d7d",
+  "scope": "disposable-reference-recovery-only",
+  "caseSemantics": "Proposed decisions and cutover gates are not adopted guarantees, observed production tests, or approval.",
+  "sourceReferences": [
+    "Specification/BrAPI-GenX/DECISIONS.md",
+    "docs/governance/BRAPI-GENX-PROJECT-DECISION-AUTHORITY.md",
+    "docs/governance/BRAPI-GENX-CLUSTER-1-APPROVED-DECISIONS.md",
+    "docs/assessment/BRAPI-GENX-MISSION-208-D22-SECURITY-BOUNDARY-DECISION-PACKET.md",
+    "docs/assessment/fixtures/mission208_d22_security_candidate.yaml",
+    "docs/assessment/BRAPI-GENX-MISSION-219-TRUST-KEY-CLOCK-THREAT-MODEL.md",
+    "src/brapi_genx/reference_recovery.py",
+    "src/brapi_genx/reference_receipt_evidence.py",
+    "src/brapi_genx/reference_provenance_review.py",
+    "src/brapi_genx/reference_trust_review.py"
+  ],
+  "decisions": [
+    {
+      "id": "D-22-A",
+      "topic": "source-and-receiver-enrollment-authority",
+      "preferredOption": "registered-event-bound-enrollment-with-fresh-actor-and-tenant-authorization",
+      "alternativeOptions": [
+        "caller-supplied-source-context",
+        "service-owned-immutable-tenant-binding"
+      ],
+      "ownerApproval": "pending-maintainer",
+      "requiredEvidence": [
+        "two-tenant-source-collision",
+        "approval-revoked-before-enrollment",
+        "operator-identity-and-event-ownership-readback",
+        "forged-principal-or-source-header-rejected"
+      ],
+      "deploymentCondition": "independent-principal-tenant-source-registry-and-deny-by-default-runtime",
+      "rollbackHazard": "identity-rebinding-cannot-reinterpret-previously-queued-events",
+      "unresolvedGuarantee": "synthetic-callback-is-not-an-identity-provider"
+    },
+    {
+      "id": "D-22-B",
+      "topic": "independent-receipt-key-custody-and-revocation",
+      "preferredOption": "externally-administered-receiver-key-identity-and-rotatable-trust-roots",
+      "alternativeOptions": [
+        "shared-disposable-symmetric-test-key",
+        "deployment-managed-workload-identity"
+      ],
+      "ownerApproval": "pending-maintainer",
+      "requiredEvidence": [
+        "key-issuer-and-receiver-ownership",
+        "active-key-compromise-injection",
+        "cross-receiver-and-key-purpose-substitution",
+        "revocation-propagation-and-emergency-rotation",
+        "key-custodian-separated-from-sender-operator"
+      ],
+      "deploymentCondition": "documented-trust-root-distribution-revocation-and-key-custody",
+      "rollbackHazard": "revoking-evidence-keys-can-make-past-receipts-unverifiable",
+      "unresolvedGuarantee": "a-valid-mac-proves-key-possession-not-trusted-receiver-identity"
+    },
+    {
+      "id": "D-22-C",
+      "topic": "trusted-receipt-time-and-replay-window",
+      "preferredOption": "authenticated-time-and-bounded-challenge-lifecycle-with-independent-clock-evidence",
+      "alternativeOptions": [
+        "local-system-wall-clock",
+        "two-synthetic-clock-samples"
+      ],
+      "ownerApproval": "pending-maintainer",
+      "requiredEvidence": [
+        "clock-source-ownership-and-authenticity",
+        "rollback-and-correlated-clock-compromise",
+        "stale-and-future-window-boundaries",
+        "receipt-replay-across-restarts-and-rotation",
+        "clock-unavailable-recovery-without-delivery-ack"
+      ],
+      "deploymentCondition": "ratified-time-source-skew-and-failure-mode",
+      "rollbackHazard": "clock-or-replay-policy-change-may-invalidate-prior-receipts",
+      "unresolvedGuarantee": "correlated-synthetic-clocks-can-be-manipulated"
+    },
+    {
+      "id": "D-22-D",
+      "topic": "independent-audit-witness-retention",
+      "preferredOption": "separately-custodied-checkpoint-chain-with-historical-verification-policy",
+      "alternativeOptions": [
+        "self-hashed-export-only",
+        "rotating-symmetric-disposable-witness"
+      ],
+      "ownerApproval": "pending-maintainer",
+      "requiredEvidence": [
+        "independent-key-custody-and-offsite-checkpoint-retention",
+        "forged-resealed-audit-with-compromised-active-key",
+        "historic-witness-validation-after-key-retirement",
+        "restore-and-chain-gap-audit",
+        "retention-and-export-privacy"
+      ],
+      "deploymentCondition": "approved-witness-custody-retention-and-historical-revocation-rules",
+      "rollbackHazard": "destroyed-keys-or-old-checkpoints-can-preclude-historical-proof",
+      "unresolvedGuarantee": "symmetric-witness-does-not-prove-independent-attestation"
+    },
+    {
+      "id": "D-22-E",
+      "topic": "manual-recovery-path-policy-and-retirement",
+      "preferredOption": "shadow-observe-then-block-legacy-only-after-authorized-cutover",
+      "alternativeOptions": [
+        "retain-legacy-as-reference-only-permanently",
+        "enforce-guarded-path-globally-now"
+      ],
+      "ownerApproval": "pending-maintainer",
+      "requiredEvidence": [
+        "entrypoint-and-caller-inventory",
+        "negative-cross-tenant-and-revoked-approval-tests",
+        "data-migration-of-legacy-unverified-history",
+        "rollback-without-weakening-live-authorization",
+        "parallel-equivalence-and-independent-operator-signoff"
+      ],
+      "deploymentCondition": "maintainer-ratifies-identity-authorization-enforcement-and-compatibility",
+      "rollbackHazard": "legacy-entrypoints-reenabled-after-cutover-can-bypass-policy",
+      "unresolvedGuarantee": "earlier-raw-reference-methods-remain-reachable"
+    }
+  ],
+  "entrypoints": [
+    {
+      "path": "src/brapi_genx/reference_recovery.py",
+      "ownerClass": "ReferenceRecovery",
+      "method": "operator_review",
+      "level": "legacy-raw",
+      "access": "callable",
+      "candidateDisposition": "reference-only-until-approved-retirement",
+      "nonGuarantee": "unsourced-applied-or-missing-receipt-can-requeue"
+    },
+    {
+      "path": "src/brapi_genx/reference_receipt_evidence.py",
+      "ownerClass": "ReferenceReceiptEvidence",
+      "method": "operator_review_verified",
+      "level": "legacy-content-scoped",
+      "access": "callable",
+      "candidateDisposition": "reference-only-until-approved-retirement",
+      "nonGuarantee": "local-digest-and-caller-source-do-not-authenticate-receiver"
+    },
+    {
+      "path": "src/brapi_genx/reference_provenance_review.py",
+      "ownerClass": "ReferenceProvenanceReview",
+      "method": "bind_source",
+      "level": "legacy-enrollment",
+      "access": "callable",
+      "candidateDisposition": "reference-only-until-approved-retirement",
+      "nonGuarantee": "no-independent-enrollment-identity-verification"
+    },
+    {
+      "path": "src/brapi_genx/reference_provenance_review.py",
+      "ownerClass": "ReferenceProvenanceReview",
+      "method": "operator_review_attested",
+      "level": "legacy-signed-claim",
+      "access": "callable",
+      "candidateDisposition": "reference-only-until-approved-retirement",
+      "nonGuarantee": "caller-supplied-symmetric-key-not-independently-custodied"
+    },
+    {
+      "path": "src/brapi_genx/reference_trust_review.py",
+      "ownerClass": "ReferenceTrustBoundaryReview",
+      "method": "bind_source",
+      "level": "guarded-enrollment-experiment",
+      "access": "callable",
+      "candidateDisposition": "optional-test-only",
+      "nonGuarantee": "approval-callback-remains-synthetic"
+    },
+    {
+      "path": "src/brapi_genx/reference_trust_review.py",
+      "ownerClass": "ReferenceTrustBoundaryReview",
+      "method": "operator_review_attested",
+      "level": "guarded-legacy-method-rejection",
+      "access": "raises",
+      "candidateDisposition": "retain-test-only-denial",
+      "nonGuarantee": "does-not-block-inherited-or-base-class-callers"
+    },
+    {
+      "path": "src/brapi_genx/reference_trust_review.py",
+      "ownerClass": "ReferenceTrustBoundaryReview",
+      "method": "operator_review_guarded",
+      "level": "guarded-review-experiment",
+      "access": "callable",
+      "candidateDisposition": "optional-test-only",
+      "nonGuarantee": "keys-and-clocks-remain-synthetic"
+    }
+  ],
+  "phases": [
+    {
+      "id": "inventory",
+      "status": "evidence-only",
+      "entryRequirement": "match-actual-source-entrypoints-and-test-baseline",
+      "exitEvidence": [
+        "source-exact-path-inventory",
+        "draft-decision-matrix",
+        "no-policy-change"
+      ]
+    },
+    {
+      "id": "decision",
+      "status": "blocked-pending-maintainer",
+      "entryRequirement": "maintainer-approves-D-22-A-through-E-and-denial-semantics",
+      "exitEvidence": [
+        "approved-security-record",
+        "explicitly-reviewed-trust-roots",
+        "migration-compatibility-decision"
+      ]
+    },
+    {
+      "id": "shadow",
+      "status": "blocked-pending-maintainer",
+      "entryRequirement": "approved-isolated-protected-reference-and-independent-operator",
+      "exitEvidence": [
+        "two-tenant-authentication-authorization-negative-tests",
+        "fresh-receipt-and-replay-readback",
+        "no-implicit-delivery-ack"
+      ]
+    },
+    {
+      "id": "cutover",
+      "status": "blocked-pending-maintainer",
+      "entryRequirement": "independently-verified-deployment-and-authorized-rollback-plan",
+      "exitEvidence": [
+        "legacy-requeue-paths-inaccessible-in-protected-runtime",
+        "unauthorized-actor-denied-before-data-access",
+        "rollback-maintains-protection"
+      ]
+    },
+    {
+      "id": "retirement",
+      "status": "blocked-pending-maintainer",
+      "entryRequirement": "approved-retention-and-compatibility-migration",
+      "exitEvidence": [
+        "historical-legacy-unverified-separation",
+        "auditable-legacy-reachability-zero-in-production",
+        "witness-retention-policy-enforced"
+      ]
+    }
+  ]
+}

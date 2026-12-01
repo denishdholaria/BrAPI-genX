@@ -367,6 +367,10 @@ jobs:
         run: python Scripts/check_security_boundary_candidate.py
       - name: Mutation-test D-22 security-boundary candidate guard
         run: python Scripts/test_security_boundary_candidate.py
+      - name: Validate draft D-22 recovery-transition options and source reachability
+        run: python Scripts/check_d22_recovery_transition.py
+      - name: Mutation-test deferred D-22 recovery transition gates
+        run: python Scripts/test_d22_recovery_transition.py
       - name: Test live call directive and body-fixture integrity
         run: python Scripts/test_conformance_step_manifest.py
       - name: Test telemetry conflict retained-state postcondition
@@ -577,6 +581,8 @@ jobs:
             run_check python Scripts/test_conformance_documentation_parity.py
             run_check python Scripts/check_security_boundary_candidate.py
             run_check python Scripts/test_security_boundary_candidate.py
+            run_check python Scripts/check_d22_recovery_transition.py
+            run_check python Scripts/test_d22_recovery_transition.py
             run_check python Scripts/test_v21_fallback_envelope.py
             run_check python Scripts/test_publication_conflict_postconditions.py
             run_check python Scripts/test_model_conflict_postcondition.py
