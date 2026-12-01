@@ -22,6 +22,10 @@ REQUIRED_PATHS = frozenset((
     "src/brapi_genx/reference_recovery.py",
     "migrations/0004_reference_outbox_recovery.sql",
     "tests/test_reference_recovery_postgres.py",
+    "src/brapi_genx/reference_receipt_evidence.py",
+    "migrations/0005_reference_receipt_evidence.sql",
+    "Scripts/reference_recovery_audit.py",
+    "tests/test_reference_receipt_evidence_postgres.py",
     ".github/workflows/genx-persistent-idempotency.yml",
 ))
 REQUIRED_STEPS = (
@@ -29,6 +33,7 @@ REQUIRED_STEPS = (
     "python -m pytest tests/test_reference_receiver_postgres.py -q",
     "python -m pytest tests/test_reference_receiver_http_postgres.py -q",
     "python -m pytest tests/test_reference_recovery_postgres.py -q",
+    "python -m pytest tests/test_reference_receipt_evidence_postgres.py -q",
     "python -m pytest tests/test_idempotency_postgres.py -q",
     "python Scripts/verify_idempotency_multiprocess.py --disposable-db",
     "bun test store.test.ts",
@@ -110,6 +115,15 @@ class OutboxWorkflowScopeTests(unittest.TestCase):
         target = next(step for step in steps if
                       step.get("run") == "python -m pytest tests/test_reference_recovery_postgres.py -q")
         target["run"] = "echo bypassed"
+        self.assertTrue(problems(changed))
+
+    def test_missing_receipt_evidence_suite_is_rejected(self):
+        changed = copy.deepcopy(self.workflow)
+        steps = changed["jobs"]["real-postgresql-multiprocess"]["steps"]
+        target = next(step for step in steps if
+                      step.get("run") ==
+                      "python -m pytest tests/test_reference_receipt_evidence_postgres.py -q")
+        target["run"] = "echo skipped"
         self.assertTrue(problems(changed))
 
     def test_missing_receiver_service_is_rejected(self):
