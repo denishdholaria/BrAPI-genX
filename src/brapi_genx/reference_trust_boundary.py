@@ -15,8 +15,8 @@ from uuid import UUID
 
 from .reference_provenance import (
     Provenance, _FIELDS, _HEX, _key, _DOMAIN, canonical, verify_claim,
-    verify_snapshot,
 )
+from .reference_receipt_evidence import verify_snapshot
 
 _KEY_ID = re.compile(r"[A-Za-z0-9_.:-]{1,64}\Z")
 _SIGN_DOMAIN = b"genx-disposable-receipt-rotating-v1\n"

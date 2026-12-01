@@ -24,6 +24,7 @@ def main(argv=None):
     p.add_argument("--receiver-id", required=True)
     p.add_argument("--event-id", required=True)
     p.add_argument("--challenge", required=True)
+    p.add_argument("--key-id", help="opt-in Mission 219 keyed receipt epoch")
     args = p.parse_args(argv)
     try:
         dsn = isolated_dsn(os.environ)
@@ -45,8 +46,14 @@ def main(argv=None):
             "challenge": args.challenge,
             "issued_at": int(time.time()),
         })
+        if args.key_id is not None:
+            if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", args.key_id):
+                raise ValueError("invalid test key id")
+            claim["key_id"] = args.key_id
+        domain = (b"genx-disposable-receipt-rotating-v1\n"
+                  if args.key_id is not None else b"genx-disposable-receipt-v1\n")
         mac = hmac.new(
-            key, b"genx-disposable-receipt-v1\n" +
+            key, domain +
             json.dumps(claim, sort_keys=True, separators=(",", ":"),
                        ensure_ascii=False, allow_nan=False).encode("utf-8"),
             hashlib.sha256,
