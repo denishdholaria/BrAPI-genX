@@ -31,8 +31,10 @@ FP = "m214-reference-fingerprint"
 @pytest.fixture
 def environment():
     if (os.environ.get("GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED") != "1"
-            or not os.environ.get("GENX_IDEMPOTENCY_DSN")):
-        pytest.skip("Mission 214 real database evidence needs explicit isolated opt-in")
+            or os.environ.get("GENX_RECEIVER_TEST_DATABASE_ISOLATED") != "1"
+            or not os.environ.get("GENX_IDEMPOTENCY_DSN")
+            or not os.environ.get("GENX_RECEIVER_DSN")):
+        pytest.skip("Mission 215 requires two explicitly isolated PostgreSQL services")
     import psycopg
 
     dsn = os.environ["GENX_IDEMPOTENCY_DSN"]
@@ -42,13 +44,24 @@ def environment():
     store.migrate()
     outbox = ReferenceOutboxCoordinator(store)
     outbox.create_reference_tables()
-    with psycopg.connect(dsn) as conn:
+    receiver_dsn = os.environ["GENX_RECEIVER_DSN"]
+    from urllib.parse import urlsplit
+    assert (urlsplit(dsn).hostname, urlsplit(dsn).port) != (
+        urlsplit(receiver_dsn).hostname, urlsplit(receiver_dsn).port)
+    with psycopg.connect(receiver_dsn) as conn:
         conn.execute(SCHEMA.read_text(encoding="utf-8"))
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass('public.genx_idempotency_records')")
+            assert cur.fetchone()[0] is None
+    with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass('public.genx_reference_receiver_inbox')")
+            assert cur.fetchone()[0] is None
     source_ids, identities = [], []
     yield (store, outbox, source_ids, identities)
     # Delete strictly generated receiver and sender identities in dependency order.
     # Do not use TRUNCATE or any database-wide purge.
-    with psycopg.connect(dsn) as conn:
+    with psycopg.connect(receiver_dsn) as conn:
         with conn.transaction():
             with conn.cursor() as cur:
                 for source_id in source_ids:
@@ -58,6 +71,9 @@ def environment():
                     cur.execute(
                         "DELETE FROM genx_reference_receiver_inbox "
                         "WHERE source_id=%s", (source_id,))
+    with psycopg.connect(dsn) as conn:
+        with conn.transaction():
+            with conn.cursor() as cur:
                 for ident in identities:
                     cur.execute(
                         "DELETE FROM genx_reference_outbox WHERE effect_id IN ("
@@ -88,7 +104,7 @@ def source(env):
 
 def received(env, source_id, event_id):
     import psycopg
-    with psycopg.connect(env[0].dsn) as conn:
+    with psycopg.connect(os.environ["GENX_RECEIVER_DSN"]) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT count(*) FROM genx_reference_receiver_inbox "
@@ -244,7 +260,7 @@ def test_orphan_inbox_is_not_falsely_acknowledged(environment):
     import psycopg
     src = source(environment)
     eid = uuid4()
-    with psycopg.connect(environment[0].dsn) as conn:
+    with psycopg.connect(os.environ["GENX_RECEIVER_DSN"]) as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO genx_reference_receiver_inbox "
@@ -275,7 +291,7 @@ def test_receiver_refuses_unisolated_configuration_and_bad_scope(environment):
     src = source(environment)
     eid = uuid4()
     opt_out = os.environ.copy()
-    opt_out.pop("GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED", None)
+    opt_out.pop("GENX_RECEIVER_TEST_DATABASE_ISOLATED", None)
     assert receiver("receipt", src, eid, env_override=opt_out).returncode == 2
     assert receiver("receipt", "../wrong-scope", eid).returncode == 2
     assert receiver("receipt", src, "not-a-uuid").returncode == 2

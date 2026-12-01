@@ -17,11 +17,14 @@ REQUIRED_PATHS = frozenset((
     "migrations/0003_reference_receiver_inbox.sql",
     "Scripts/reference_receiver.py",
     "tests/test_reference_receiver_postgres.py",
+    "Scripts/reference_receiver_http.py",
+    "tests/test_reference_receiver_http_postgres.py",
     ".github/workflows/genx-persistent-idempotency.yml",
 ))
 REQUIRED_STEPS = (
     "python -m pytest tests/test_reference_outbox_postgres.py -q",
     "python -m pytest tests/test_reference_receiver_postgres.py -q",
+    "python -m pytest tests/test_reference_receiver_http_postgres.py -q",
     "python -m pytest tests/test_idempotency_postgres.py -q",
     "python Scripts/verify_idempotency_multiprocess.py --disposable-db",
     "bun test store.test.ts",
@@ -47,11 +50,22 @@ def problems(workflow: dict) -> list[str]:
     postgres = (job.get("services") or {}).get("postgres")
     if not isinstance(postgres, dict) or postgres.get("image") != "postgres:16":
         issues.append("missing disposable PostgreSQL 16 service")
+    receiver = (job.get("services") or {}).get("receiver")
+    if (not isinstance(receiver, dict)
+            or receiver.get("image") != "postgres:16"
+            or "5433:5432" not in receiver.get("ports", [])):
+        issues.append("missing independent receiver PostgreSQL 16 service")
     env = job.get("env") or {}
     if (env.get("GENX_IDEMPOTENCY_TEST_DATABASE_ISOLATED") != "1"
             or not isinstance(env.get("GENX_IDEMPOTENCY_DSN"), str)
             or not env["GENX_IDEMPOTENCY_DSN"].startswith("postgresql://")):
         issues.append("missing explicit disposable database opt-in")
+    if (env.get("GENX_RECEIVER_TEST_DATABASE_ISOLATED") != "1"
+            or not isinstance(env.get("GENX_RECEIVER_DSN"), str)
+            or not env["GENX_RECEIVER_DSN"].startswith("postgresql://")
+            or env["GENX_RECEIVER_DSN"] == env.get("GENX_IDEMPOTENCY_DSN")
+            or ":5433/" not in env["GENX_RECEIVER_DSN"]):
+        issues.append("missing separate disposable receiver DSN")
     commands = "\n".join(
         step.get("run", "") for step in (job.get("steps") or [])
         if isinstance(step, dict) and isinstance(step.get("run"), str)
@@ -84,6 +98,17 @@ class OutboxWorkflowScopeTests(unittest.TestCase):
         target = next(step for step in steps
                       if step.get("run") == REQUIRED_STEPS[0])
         target["run"] = "echo skipped"
+        self.assertTrue(problems(changed))
+
+    def test_missing_receiver_service_is_rejected(self):
+        changed = copy.deepcopy(self.workflow)
+        del changed["jobs"]["real-postgresql-multiprocess"]["services"]["receiver"]
+        self.assertTrue(problems(changed))
+
+    def test_same_receiver_and_sender_dsn_is_rejected(self):
+        changed = copy.deepcopy(self.workflow)
+        env = changed["jobs"]["real-postgresql-multiprocess"]["env"]
+        env["GENX_RECEIVER_DSN"] = env["GENX_IDEMPOTENCY_DSN"]
         self.assertTrue(problems(changed))
 
     def test_non_disposable_database_setup_is_rejected(self):

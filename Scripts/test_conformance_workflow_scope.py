@@ -21,6 +21,8 @@ REQUIRED_PATHS = {
     "migrations/0003_reference_receiver_inbox.sql",
     "Scripts/reference_receiver.py",
     "tests/test_reference_receiver_postgres.py",
+    "Scripts/reference_receiver_http.py",
+    "tests/test_reference_receiver_http_postgres.py",
     ".github/workflows/genx-static-conformance.yml",
     ".github/workflows/generate-schema.yml",
     "Scripts/checkGenXConformance.py",
