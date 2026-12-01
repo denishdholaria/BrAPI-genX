@@ -40,7 +40,7 @@ A forged `missing` receipt signed with an **unrevoked compromised active key** p
 ## Test and acceptance boundary
 
 - Offline negative controls: `Scripts/test_reference_trust_boundary.py` exercises epoch selection, two-key rotation, no-fallback verification, revoked and unknown keys, key-id tampering, purpose separation, weak key rejection, clock drift and the deliberately undetectable forged receipt.
-- Dual-disposable-PostgreSQL integration: `tests/test_reference_trust_boundary_postgres.py` exercises pre-query enrollment denials, the standalone independent receiver signer, fresh requeue without implicit acknowledgment, revoked/expired/unknown key failures, clock skew/rollback, wrong scope/content, denied operator review, intentional compromised-key limitations, and detached witness tampering with recomputed public checksum.
+- Dual-disposable-PostgreSQL integration: `tests/test_reference_trust_boundary_postgres.py` exercises pre-query enrollment denials, the standalone independent receiver signer, fresh requeue without implicit acknowledgment, revoked/expired/unknown key failures, clock skew/rollback, wrong scope/content, denied operator review, intentional compromised-key limitations, detached witness tampering with recomputed public checksum, and the deliberately successful forged replacement witness when an active audit key is compromised.
 - Both static and PostgreSQL workflows watch all new implementation/test files. Source-watch regression guards require new suite commands.
 
 **Merge gate:** full pre-merge hosted matrix on exact final head, then six post-merge checks on the actual main merge commit and zero open pull requests. Do not describe Mission 219 as a production security upgrade.

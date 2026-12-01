@@ -65,7 +65,8 @@ class KeyRing:
         epoch = self.epochs.get(key_id)
         if epoch is None:
             return "unknown_key", None
-        if (epoch.revoked_at is not None and now >= epoch.revoked_at):
+        if (epoch.revoked_at is not None
+                and (now >= epoch.revoked_at or issued_at >= epoch.revoked_at)):
             return "revoked_key", None
         if now < epoch.valid_from or now >= epoch.valid_until:
             return "inactive_key", None
@@ -110,8 +111,11 @@ def verify_versioned_receipt(
     if status != "active":
         return Provenance(status)
     unsigned = {k: claim[k] for k in claim if k != "mac"}
-    expected = hmac.new(epoch.secret, _SIGN_DOMAIN + canonical(unsigned),
-                        hashlib.sha256).hexdigest()
+    try:
+        expected = hmac.new(epoch.secret, _SIGN_DOMAIN + canonical(unsigned),
+                            hashlib.sha256).hexdigest()
+    except (TypeError, ValueError, OverflowError, UnicodeError, RecursionError):
+        return Provenance("unverifiable")
     if not hmac.compare_digest(expected, claim["mac"]):
         return Provenance("unverifiable")
     # Reuse strict V1 envelope validation only after V2 signature verification:

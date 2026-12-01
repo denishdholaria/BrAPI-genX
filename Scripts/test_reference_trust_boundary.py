@@ -70,6 +70,13 @@ class ReferenceTrustBoundaryTests(unittest.TestCase):
         self.assertEqual(verdict(sign_versioned_receipt(FIELDS, unknown)),
                          "unknown_key")
 
+    def test_future_issued_claim_cannot_cross_scheduled_revocation(self):
+        scheduled = epoch(revoked_at=NOW + 5)
+        claim = sign_versioned_receipt(
+            dict(FIELDS, issued_at=NOW + 8), scheduled)
+        self.assertEqual(verdict(claim, KeyRing("receipt", (scheduled,))),
+                         "revoked_key")
+
     def test_key_substitution_mac_tampering_and_wrong_scope(self):
         signed = sign_versioned_receipt(FIELDS, epoch())
         self.assertEqual(verdict(signed, source_id="forged-source"),

@@ -263,3 +263,12 @@ def test_audit_key_rotation_and_offline_tamper_with_new_public_digest(
                                         wall_now=now, authority_now=now)
     assert not verify_versioned_witness(snap, witness, audit_ring,
                                         wall_now=now, authority_now=now + 20)
+    # Deliberately demonstrate a compromised ACTIVE witness key:
+    # the attacker can reseal rewritten content, even if a prior separately
+    # retained witness would have detected the modification.
+    forged_witness = make_versioned_witness(changed, audit, sealed_at=now)
+    assert verify_versioned_witness(changed, forged_witness, audit_ring,
+                                    wall_now=now, authority_now=now)
+    assert not verify_versioned_witness(changed, witness, audit_ring,
+                                        wall_now=now, authority_now=now)
+
