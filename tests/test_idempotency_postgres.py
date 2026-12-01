@@ -16,6 +16,7 @@ from brapi_genx.idempotency import (
     PostgresIdempotencyStore,
     IdempotencyIdentity,
     IdempotencyStatus,
+    LeaseOwnershipLostError,
 )
 
 DSN = os.environ.get("GENX_IDEMPOTENCY_DSN", "postgresql://postgres:postgres@localhost/brapi_genx_idempotency")
@@ -45,7 +46,9 @@ def test_new_claim_and_complete(store):
     rec, disp = store.claim(ident, "fp1")
     assert disp == "acquired"
     assert rec.status == IdempotencyStatus.IN_PROGRESS
-    store.complete(ident, "fp1", 202, {"jobDbId": "JOB_0001"}, "application/json")
+    assert rec.lease_token is not None
+    store.complete(ident, "fp1", rec.lease_token, 202,
+                   {"jobDbId": "JOB_0001"}, "application/json")
     rec2 = store.get(ident)
     assert rec2.status == IdempotencyStatus.COMPLETED
     assert rec2.response_http_status == 202
@@ -55,8 +58,9 @@ def test_new_claim_and_complete(store):
 
 def test_replay_same_fingerprint(store):
     ident = make_identity()
-    store.claim(ident, "fp1")
-    store.complete(ident, "fp1", 200, {"ok": True})
+    claimed, disp = store.claim(ident, "fp1")
+    assert disp == "acquired" and claimed.lease_token is not None
+    store.complete(ident, "fp1", claimed.lease_token, 200, {"ok": True})
     rec, disp = store.claim(ident, "fp1")
     assert disp == "replay"
     assert rec.status == IdempotencyStatus.COMPLETED
@@ -64,8 +68,9 @@ def test_replay_same_fingerprint(store):
 
 def test_conflict_different_fingerprint(store):
     ident = make_identity()
-    store.claim(ident, "fp1")
-    store.complete(ident, "fp1", 200, {"ok": True})
+    claimed, disp = store.claim(ident, "fp1")
+    assert disp == "acquired" and claimed.lease_token is not None
+    store.complete(ident, "fp1", claimed.lease_token, 200, {"ok": True})
     rec, disp = store.claim(ident, "fp2")
     assert disp == "conflict"
 
@@ -118,6 +123,77 @@ def test_lease_expiry_recovery(store):
     rec2, disp2 = store.claim(ident, "fp1", lease_owner="procB")
     assert disp2 == "acquired"
     assert rec2.lease_owner == "procB"
+    assert rec2.lease_token is not None and rec2.lease_token != rec.lease_token
+
+
+def test_stale_complete_and_fail_are_fenced_after_same_owner_reclaim(store):
+    ident = make_identity()
+    owner = "reused-worker-name"
+    first, disposition = store.claim(ident, "fence-fingerprint", lease_owner=owner)
+    assert disposition == "acquired" and first.lease_token is not None
+    import psycopg
+    with psycopg.connect(DSN) as conn:
+        with conn.transaction():
+            conn.execute(
+                "UPDATE genx_idempotency_records SET lease_expires_at="
+                "clock_timestamp()-interval '1 second' WHERE tenant_id=%s "
+                "AND client_id=%s AND principal_id=%s AND operation_id=%s "
+                "AND idempotency_key=%s", ident.as_tuple())
+    second, disposition = store.claim(ident, "fence-fingerprint", lease_owner=owner)
+    assert disposition == "acquired"
+    assert second.lease_token is not None and second.lease_token != first.lease_token
+
+    before = store.get(ident)
+    with pytest.raises(LeaseOwnershipLostError):
+        store.complete(ident, "fence-fingerprint", first.lease_token, 202,
+                       {"stale": "completion"})
+    with pytest.raises(LeaseOwnershipLostError):
+        store.fail(ident, "fence-fingerprint", first.lease_token,
+                   retryable=True, failure_kind="stale_worker")
+    with pytest.raises(LeaseOwnershipLostError):
+        store.complete(ident, "fence-fingerprint", uuid.uuid4(), 202,
+                       {"forged": "token"})
+
+    after = store.get(ident)
+    assert before.status == after.status == IdempotencyStatus.IN_PROGRESS
+    assert after.lease_owner == owner
+    assert after.lease_token == second.lease_token
+    assert after.response_body is None and after.failure_kind is None
+
+    completed = store.complete(ident, "fence-fingerprint", second.lease_token,
+                               202, {"accepted": "B"})
+    assert completed.status == IdempotencyStatus.COMPLETED
+    assert completed.lease_token is None
+    with pytest.raises(LeaseOwnershipLostError):
+        store.fail(ident, "fence-fingerprint", second.lease_token,
+                   retryable=True, failure_kind="after_completion")
+    with pytest.raises(LeaseOwnershipLostError):
+        store.complete(ident, "fence-fingerprint", second.lease_token,
+                       202, {"duplicate": True})
+    final = store.get(ident)
+    assert final.status == IdempotencyStatus.COMPLETED
+    assert final.response_body == {"accepted": "B"}
+    assert final.failure_kind is None
+
+
+def test_expired_lease_is_rejected_before_takeover(store):
+    ident = make_identity()
+    first, disposition = store.claim(ident, "expiry-fingerprint", lease_owner="worker-A")
+    assert disposition == "acquired" and first.lease_token is not None
+    import time
+    time.sleep(2.5)
+    with pytest.raises(LeaseOwnershipLostError):
+        store.complete(ident, "expiry-fingerprint", first.lease_token, 202,
+                       {"late": True})
+    unchanged = store.get(ident)
+    assert unchanged.status == IdempotencyStatus.IN_PROGRESS
+    assert unchanged.lease_token == first.lease_token
+    assert unchanged.response_body is None
+    second, disposition = store.claim(ident, "expiry-fingerprint", lease_owner="worker-B")
+    assert disposition == "acquired"
+    assert second.lease_token != first.lease_token
+    store.complete(ident, "expiry-fingerprint", second.lease_token, 202,
+                   {"accepted": "B"})
 
 
 def test_tenant_isolation(store):
@@ -129,8 +205,9 @@ def test_tenant_isolation(store):
         operation_id=ident_a.operation_id,
         idempotency_key=ident_a.idempotency_key,
     )
-    store.claim(ident_a, "fp1")
-    store.complete(ident_a, "fp1", 200, {"secret": "A"})
+    claimed_a, disp_a = store.claim(ident_a, "fp1")
+    assert disp_a == "acquired" and claimed_a.lease_token is not None
+    store.complete(ident_a, "fp1", claimed_a.lease_token, 200, {"secret": "A"})
     # different tenant same key -> new record, no replay of A's response
     rec, disp = store.claim(ident_b, "fp1")
     assert disp == "acquired"
@@ -138,8 +215,9 @@ def test_tenant_isolation(store):
 
 def test_cleanup_expired(store):
     ident = make_identity()
-    store.claim(ident, "fp1")
-    store.complete(ident, "fp1", 200, {"ok": True})
+    claimed, disp = store.claim(ident, "fp1")
+    assert disp == "acquired" and claimed.lease_token is not None
+    store.complete(ident, "fp1", claimed.lease_token, 200, {"ok": True})
     # force tombstone expiry by direct update
     import psycopg
     with psycopg.connect(DSN) as conn:
@@ -153,8 +231,10 @@ def test_cleanup_expired(store):
 
 def test_failure_semantics(store):
     ident = make_identity()
-    store.claim(ident, "fp1")
-    r = store.fail(ident, retryable=True, failure_kind="business", failure_info={"msg": "boom"})
+    claimed, disp = store.claim(ident, "fp1")
+    assert disp == "acquired" and claimed.lease_token is not None
+    r = store.fail(ident, "fp1", claimed.lease_token, retryable=True,
+                   failure_kind="business", failure_info={"msg": "boom"})
     assert r.status == IdempotencyStatus.RETRYABLE_FAILURE
     # retryable -> reclaim allowed
     rec, disp = store.claim(ident, "fp1")
@@ -163,8 +243,9 @@ def test_failure_semantics(store):
 
 def test_fingerprint_profile_persisted(store):
     ident = make_identity()
-    store.claim(ident, "fp1", canonicalization_profile="jcs-rfc8785:v1")
-    store.complete(ident, "fp1", 200, {"ok": True})
+    claimed, disp = store.claim(ident, "fp1", canonicalization_profile="jcs-rfc8785:v1")
+    assert disp == "acquired" and claimed.lease_token is not None
+    store.complete(ident, "fp1", claimed.lease_token, 200, {"ok": True})
     rec = store.get(ident)
     assert rec.canonicalization_profile == "jcs-rfc8785:v1"
     assert rec.fingerprint_algorithm == "sha256"
@@ -175,9 +256,10 @@ def test_expired_result_withheld_before_cleanup_and_tombstone_persisted(store):
     import psycopg
 
     ident = make_identity()
-    store.claim(ident, "m210-fp")
+    claimed, disp = store.claim(ident, "m210-fp")
+    assert disp == "acquired" and claimed.lease_token is not None
     original = {"sensitive": "expired", "nested": {"crop": "cotton"}}
-    store.complete(ident, "m210-fp", 202, original,
+    store.complete(ident, "m210-fp", claimed.lease_token, 202, original,
                    response_headers={"X-Private": "source"})
     assert store.get(ident).response_body == original
     with psycopg.connect(DSN) as conn:
@@ -232,9 +314,10 @@ def test_expired_result_withheld_before_cleanup_and_tombstone_persisted(store):
 
 def test_unexpired_result_fields_unchanged(store):
     ident = make_identity()
-    store.claim(ident, "m210-active")
+    claimed, disp = store.claim(ident, "m210-active")
+    assert disp == "acquired" and claimed.lease_token is not None
     original = {"source": "active", "nested": {"version": 1}}
-    store.complete(ident, "m210-active", 200, original,
+    store.complete(ident, "m210-active", claimed.lease_token, 200, original,
                    response_headers={"X-Source": "retained"})
     active = store.get(ident)
     assert not active.response_expired

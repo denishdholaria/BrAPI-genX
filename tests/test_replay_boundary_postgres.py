@@ -82,7 +82,7 @@ def test_revoked_operation_and_result_permissions_prevent_real_db_access(isolate
 
     first, disposition = guard.claim("valid", operation, key, "m212-fingerprint")
     assert disposition == "acquired"
-    store.complete(identity, "m212-fingerprint", 202,
+    store.complete(identity, "m212-fingerprint", first.lease_token, 202,
                    {"private_result": {"trial": "confidential"}},
                    response_headers={"Private": "never-disclose-after-revocation"})
     allowed, disposition = guard.claim("valid", operation, key, "m212-fingerprint")
@@ -122,7 +122,7 @@ def test_same_key_but_independent_verified_tenant_and_principal_real_db(isolated
         record, disposition = guard.claim(token, op, key, fingerprint)
         assert disposition == "acquired"
         cleanup.append(record.identity)
-        store.complete(record.identity, fingerprint, 200, {"owner": token})
+        store.complete(record.identity, fingerprint, record.lease_token, 200, {"owner": token})
     for token in ("a", "b", "c"):
         replay, disposition = guard.claim(token, op, key, fingerprint)
         assert disposition == "replay"
