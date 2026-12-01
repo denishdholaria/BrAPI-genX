@@ -33,6 +33,16 @@ class IdempotencyStatus(str, Enum):
 
 TERMINAL_STATUSES = {IdempotencyStatus.COMPLETED, IdempotencyStatus.TERMINAL_FAILURE, IdempotencyStatus.TOMBSTONED}
 
+ 
+class LeaseOwnershipLostError(RuntimeError):
+    """The caller's claim token is no longer the current, unexpired lease."""
+
+    code = "IDEMPOTENCY_LEASE_LOST"
+
+    def __init__(self, transition: str):
+        self.transition = transition
+        super().__init__(f"{transition}: execution lease is no longer current or valid")
+
 
 @dataclass(frozen=True)
 class IdempotencyIdentity:
@@ -55,6 +65,7 @@ class IdempotencyRecord:
     fingerprint_algorithm: str = "sha256"
     status: IdempotencyStatus = IdempotencyStatus.IN_PROGRESS
     lease_owner: Optional[str] = None
+    lease_token: Optional[uuid.UUID] = None
     lease_expires_at: Optional[datetime] = None
     retry_count: int = 0
     created_at: Optional[datetime] = None
@@ -85,7 +96,7 @@ class IdempotencyRecord:
 COLUMNS = (
     "tenant_id, client_id, principal_id, operation_id, idempotency_key, "
     "request_fingerprint, fingerprint_algorithm, canonicalization_profile, status, "
-    "lease_owner, lease_expires_at, retry_count, created_at, updated_at, completed_at, "
+    "lease_owner, lease_token, lease_expires_at, retry_count, created_at, updated_at, completed_at, "
     "response_http_status, response_body, response_content_type, response_headers, "
     "response_expires_at, tombstone_expires_at, failure_kind, failure_info"
 )
@@ -94,7 +105,7 @@ COLUMNS = (
 def _row_to_record(row: tuple) -> IdempotencyRecord:
     (tenant_id, client_id, principal_id, operation_id, idempotency_key,
      request_fingerprint, fingerprint_algorithm, canonicalization_profile, status,
-     lease_owner, lease_expires_at, retry_count, created_at, updated_at, completed_at,
+     lease_owner, lease_token, lease_expires_at, retry_count, created_at, updated_at, completed_at,
      response_http_status, response_body, response_content_type, response_headers,
      response_expires_at, tombstone_expires_at, failure_kind, failure_info) = row
     ident = IdempotencyIdentity(
@@ -117,6 +128,7 @@ def _row_to_record(row: tuple) -> IdempotencyRecord:
         fingerprint_algorithm=fingerprint_algorithm,
         status=IdempotencyStatus(status),
         lease_owner=lease_owner,
+        lease_token=uuid.UUID(str(lease_token)) if lease_token is not None else None,
         lease_expires_at=lease_expires_at,
         retry_count=retry_count or 0,
         created_at=created_at,
@@ -161,22 +173,24 @@ class PostgresIdempotencyStore:
         return psycopg.connect(self.dsn)
 
     def migrate(self) -> None:
+        """Apply the shared schema and the idempotent claim-fencing migration."""
         import pathlib
-        schema_path = pathlib.Path(__file__).resolve().parents[2] / "migrations" / "0001_idempotency_state.sql"
-        sql = schema_path.read_text(encoding="utf-8") if schema_path.exists() else None
-        if sql is None:
-            # fallback: minimal schema inline
-            sql = ""
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                if sql:
+
+        root = pathlib.Path(__file__).resolve().parents[2] / "migrations"
+        for name in ("0001_idempotency_state.sql", "0007_idempotency_claim_fencing.sql"):
+            path = root / name
+            if not path.is_file():
+                raise RuntimeError(f"required idempotency migration missing: {name}")
+            sql = path.read_text(encoding="utf-8")
+            with self._connect() as conn:
+                with conn.cursor() as cur:
                     try:
                         cur.execute(sql)
                     except pg_errors.DuplicateObject:
                         conn.rollback()
-                        # retry without constraints by running table/index parts is not needed;
-                        # constraints already exist
-            conn.commit()
+                        if name != "0001_idempotency_state.sql":
+                            raise
+                conn.commit()
 
     # ---------- claim ----------
     def claim(
@@ -186,123 +200,116 @@ class PostgresIdempotencyStore:
         canonicalization_profile: str = "jcs-rfc8785:v1",
         lease_owner: Optional[str] = None,
     ):
-        """Attempt to acquire execution ownership.
+        """Acquire a new, unique fencing token for this claim epoch.
 
-        Returns (record, disposition) where disposition is one of:
-        'acquired', 'replay', 'conflict', 'in_progress'.
+        Expiry permits takeover. Completion/failure are accepted only while
+        this exact token remains current and the database-clock lease is valid.
+        A same-owner reacquisition still rotates the token.
         """
         owner = lease_owner or str(uuid.uuid4())
+        token = uuid.uuid4()
         now = datetime.now(timezone.utc)
-        lease_expiry = now + timedelta(seconds=self.lease_seconds)
         t = identity.as_tuple()
 
-        # 1. Try insert.
+        insert_sql = (
+            f"INSERT INTO genx_idempotency_records ({COLUMNS}) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,"
+            "clock_timestamp()+(%s * interval '1 second'),"
+            "%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+            f"RETURNING {COLUMNS}"
+        )
+        insert_values = (
+            *t, request_fingerprint, "sha256", canonicalization_profile,
+            IdempotencyStatus.IN_PROGRESS.value, owner, token, self.lease_seconds,
+            0, now, now, None, None, None, None, None, None, None, None,
+        )
+
+        # 1. Try insert. The database clock defines the lease interval.
         try:
             with self._connect() as conn:
                 with conn.transaction():
                     with conn.cursor() as cur:
-                        cur.execute(
-                            f"INSERT INTO genx_idempotency_records "
-                            f"({COLUMNS}) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-                            f"RETURNING {COLUMNS}",
-                            (str(identity.tenant_id), str(identity.client_id), str(identity.principal_id),
-                             identity.operation_id, identity.idempotency_key,
-                             request_fingerprint, "sha256", canonicalization_profile, IdempotencyStatus.IN_PROGRESS.value,
-                             owner, lease_expiry, 0, now, now, None,
-                             None, None, None, None, None, None, None, None),
-                        )
+                        cur.execute(insert_sql, insert_values)
                         row = cur.fetchone()
             return _row_to_record(row), "acquired"
         except pg_errors.UniqueViolation:
             pass
 
-        # 2. Existing record.
+        # 2. Lock the existing identity and make one linearized decision.
         with self._connect() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute(
-                        f"SELECT {COLUMNS} FROM genx_idempotency_records "
-                        f"WHERE tenant_id=%s AND client_id=%s AND principal_id=%s AND operation_id=%s AND idempotency_key=%s "
-                        f"FOR UPDATE",
-                        (str(identity.tenant_id), str(identity.client_id), str(identity.principal_id),
-                         identity.operation_id, identity.idempotency_key),
+                        f"SELECT {COLUMNS}, "
+                        "(lease_expires_at > clock_timestamp()) AS lease_valid, "
+                        "COALESCE(tombstone_expires_at <= clock_timestamp(), FALSE) "
+                        "AS tombstone_expired_db "
+                        "FROM genx_idempotency_records "
+                        "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                        "AND operation_id=%s AND idempotency_key=%s FOR UPDATE",
+                        t,
                     )
                     row = cur.fetchone()
                     if row is None:
                         raise RuntimeError("idempotency record vanished")
-                    existing = _row_to_record(row)
+                    existing = _row_to_record(row[:-2])
+                    lease_valid, tombstone_expired_db = row[-2], row[-1]
 
-                    # fingerprint conflict
                     if existing.request_fingerprint != request_fingerprint:
                         return existing, "conflict"
 
-                    # expiry handling: tombstone expired -> delete + claim
-                    if existing.tombstone_expired:
+                    if tombstone_expired_db:
                         cur.execute(
-                            "DELETE FROM genx_idempotency_records "
-                            "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s AND operation_id=%s AND idempotency_key=%s",
-                            (str(identity.tenant_id), str(identity.client_id), str(identity.principal_id),
-                             identity.operation_id, identity.idempotency_key),
+                            "DELETE FROM genx_idempotency_records WHERE tenant_id=%s "
+                            "AND client_id=%s AND principal_id=%s AND operation_id=%s "
+                            "AND idempotency_key=%s",
+                            t,
                         )
-                        # re-insert
-                        cur.execute(
-                            f"INSERT INTO genx_idempotency_records "
-                            f"({COLUMNS}) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-                            f"RETURNING {COLUMNS}",
-                            (str(identity.tenant_id), str(identity.client_id), str(identity.principal_id),
-                             identity.operation_id, identity.idempotency_key,
-                             request_fingerprint, "sha256", canonicalization_profile, IdempotencyStatus.IN_PROGRESS.value,
-                             owner, lease_expiry, 0, now, now, None,
-                             None, None, None, None, None, None, None, None),
-                        )
-                        new_row = cur.fetchone()
-                        return _row_to_record(new_row), "acquired"
+                        cur.execute(insert_sql, insert_values)
+                        return _row_to_record(cur.fetchone()), "acquired"
 
-                    # completed / tombstoned -> replay
-                    if existing.status in (IdempotencyStatus.COMPLETED, IdempotencyStatus.TOMBSTONED):
+                    if existing.status in (
+                        IdempotencyStatus.COMPLETED, IdempotencyStatus.TOMBSTONED
+                    ):
                         return existing, "replay"
 
-                    # in-progress states: check lease
-                    if (existing.lease_expires_at is not None
-                            and existing.lease_expires_at > now
-                            and existing.lease_owner not in (None, owner)):
+                    if lease_valid and existing.lease_owner not in (None, owner):
                         return existing, "in_progress"
 
-                    # reclaim (expired lease or same owner)
-                    new_lease = now + timedelta(seconds=self.lease_seconds)
                     cur.execute(
-                        "UPDATE genx_idempotency_records SET status=%s, lease_owner=%s, lease_expires_at=%s, "
-                        "updated_at=%s, retry_count=retry_count+1 WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
-                        "AND operation_id=%s AND idempotency_key=%s",
-                        (IdempotencyStatus.IN_PROGRESS.value, owner, new_lease, now,
-                         str(identity.tenant_id), str(identity.client_id), str(identity.principal_id),
-                         identity.operation_id, identity.idempotency_key),
+                        "UPDATE genx_idempotency_records SET status=%s, lease_owner=%s, "
+                        "lease_token=%s, lease_expires_at="
+                        "clock_timestamp()+(%s * interval '1 second'), "
+                        "updated_at=clock_timestamp(), retry_count=retry_count+1 "
+                        "WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                        "AND operation_id=%s AND idempotency_key=%s "
+                        f"RETURNING {COLUMNS}",
+                        (IdempotencyStatus.IN_PROGRESS.value, owner, token,
+                         self.lease_seconds, *t),
                     )
-                    cur.execute(
-                        f"SELECT {COLUMNS} FROM genx_idempotency_records "
-                        f"WHERE tenant_id=%s AND client_id=%s AND principal_id=%s AND operation_id=%s AND idempotency_key=%s",
-                        (str(identity.tenant_id), str(identity.client_id), str(identity.principal_id),
-                         identity.operation_id, identity.idempotency_key),
-                    )
-                    updated_row = cur.fetchone()
-                    return _row_to_record(updated_row), "acquired"
+                    updated = cur.fetchone()
+                    if updated is None:
+                        raise RuntimeError("idempotency claim disappeared during reclaim")
+                    return _row_to_record(updated), "acquired"
 
     # ---------- complete ----------
     def complete(
         self,
         identity: IdempotencyIdentity,
         request_fingerprint: str,
+        lease_token: uuid.UUID,
         response_http_status: int,
         response_body: Any = None,
         response_content_type: str = "application/json",
         response_headers: Optional[dict] = None,
         completed_at: Optional[datetime] = None,
     ) -> IdempotencyRecord:
+        if not isinstance(lease_token, uuid.UUID):
+            raise ValueError("complete requires the UUID lease token returned by claim")
         now = completed_at or datetime.now(timezone.utc)
         resp_expires = now + self.response_ttl
         tomb_expires = now + self.tombstone_ttl
         body_json = response_body
-        # ensure JSON-serializable
         with self._connect() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
@@ -310,49 +317,58 @@ class PostgresIdempotencyStore:
                         f"UPDATE genx_idempotency_records SET "
                         f"status=%s, completed_at=%s, response_http_status=%s, response_body=%s, "
                         f"response_content_type=%s, response_headers=%s, response_expires_at=%s, "
-                        f"tombstone_expires_at=%s, lease_owner=NULL, lease_expires_at=NULL, updated_at=%s "
-                        f"WHERE tenant_id=%s AND client_id=%s AND principal_id=%s AND operation_id=%s AND idempotency_key=%s "
-                        f"AND request_fingerprint=%s "
+                        f"tombstone_expires_at=%s, lease_owner=NULL, lease_token=NULL, "
+                        f"lease_expires_at=NULL, updated_at=clock_timestamp() "
+                        f"WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                        f"AND operation_id=%s AND idempotency_key=%s "
+                        f"AND request_fingerprint=%s AND status='in_progress' "
+                        f"AND lease_token=%s AND lease_expires_at>clock_timestamp() "
                         f"RETURNING {COLUMNS}",
                         (IdempotencyStatus.COMPLETED.value, now, response_http_status,
                          psycopg.types.json.Jsonb(body_json) if body_json is not None else None,
                          response_content_type,
                          psycopg.types.json.Jsonb(response_headers) if response_headers is not None else None,
-                         resp_expires, tomb_expires, now,
-                         str(identity.tenant_id), str(identity.client_id), str(identity.principal_id),
-                         identity.operation_id, identity.idempotency_key, request_fingerprint),
+                         resp_expires, tomb_expires, *identity.as_tuple(),
+                         request_fingerprint, lease_token),
                     )
                     row = cur.fetchone()
                     if row is None:
-                        raise RuntimeError("complete: record not found or fingerprint mismatch")
+                        raise LeaseOwnershipLostError("complete")
                     return _row_to_record(row)
 
     # ---------- fail ----------
     def fail(
         self,
         identity: IdempotencyIdentity,
+        request_fingerprint: str,
+        lease_token: uuid.UUID,
         retryable: bool = True,
         failure_kind: Optional[str] = None,
         failure_info: Optional[Any] = None,
     ) -> IdempotencyRecord:
+        if not isinstance(lease_token, uuid.UUID):
+            raise ValueError("fail requires the UUID lease token returned by claim")
         status = IdempotencyStatus.RETRYABLE_FAILURE if retryable else IdempotencyStatus.TERMINAL_FAILURE
         now = datetime.now(timezone.utc)
         with self._connect() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute(
-                        f"UPDATE genx_idempotency_records SET status=%s, failure_kind=%s, failure_info=%s, "
-                        f"lease_owner=NULL, lease_expires_at=NULL, updated_at=%s "
-                        f"WHERE tenant_id=%s AND client_id=%s AND principal_id=%s AND operation_id=%s AND idempotency_key=%s "
+                        f"UPDATE genx_idempotency_records SET status=%s, failure_kind=%s, "
+                        f"failure_info=%s, lease_owner=NULL, lease_token=NULL, "
+                        f"lease_expires_at=NULL, updated_at=clock_timestamp() "
+                        f"WHERE tenant_id=%s AND client_id=%s AND principal_id=%s "
+                        f"AND operation_id=%s AND idempotency_key=%s "
+                        f"AND request_fingerprint=%s AND status='in_progress' "
+                        f"AND lease_token=%s AND lease_expires_at>clock_timestamp() "
                         f"RETURNING {COLUMNS}",
-                        (status.value, failure_kind, psycopg.types.json.Jsonb(failure_info) if failure_info is not None else None,
-                         now,
-                         str(identity.tenant_id), str(identity.client_id), str(identity.principal_id),
-                         identity.operation_id, identity.idempotency_key),
+                        (status.value, failure_kind,
+                         psycopg.types.json.Jsonb(failure_info) if failure_info is not None else None,
+                         *identity.as_tuple(), request_fingerprint, lease_token),
                     )
                     row = cur.fetchone()
                     if row is None:
-                        raise RuntimeError("fail: record not found")
+                        raise LeaseOwnershipLostError("fail")
                     return _row_to_record(row)
 
     # ---------- get ----------
@@ -415,5 +431,6 @@ __all__ = [
     "IdempotencyIdentity",
     "IdempotencyRecord",
     "PostgresIdempotencyStore",
+    "LeaseOwnershipLostError",
     "TERMINAL_STATUSES",
 ]
