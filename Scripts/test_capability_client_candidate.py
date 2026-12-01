@@ -122,6 +122,10 @@ class CapabilityClientCandidateTests(unittest.TestCase):
         cap["methods"] = ["DELETE", "POST"]
         self.assertEqual(self.preview().reason, "route-or-method-mismatch")
 
+    def test_unrequested_known_operation_spoof_is_rejected(self):
+        self.server["result"]["capabilities"][0]["operations"][1]["route"] = "/genx/v1/shadow"
+        self.assertEqual(self.preview().reason, "route-or-method-mismatch")
+
     def test_non_genx_or_query_route_is_invalid(self):
         cap = self.server["result"]["capabilities"][0]
         for route in ("/jobs", "https://example.org/jobs", "/genx/v1/jobs?x=1",
