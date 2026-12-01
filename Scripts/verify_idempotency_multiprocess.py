@@ -44,9 +44,16 @@ def _identity(data):
         idempotency_key=data["key"])
 
 
+def _identity_tuple(data):
+    return (
+        uuid.UUID(data["tenant"]), uuid.UUID(data["client"]),
+        uuid.UUID(data["principal"]), data["operation"], data["key"],
+    )
+
+
 def worker_main(action, barrier=None):
     check_disposable_environment()
-    from brapi_genx.idempotency import PostgresIdempotencyStore
+    from brapi_genx.idempotency import PostgresIdempotencyStore, LeaseOwnershipLostError
     payload = json.load(sys.stdin)
     store = PostgresIdempotencyStore(
         os.environ[DSN_ENV], lease_seconds=payload.get("leaseSeconds", 30))
@@ -59,30 +66,50 @@ def worker_main(action, barrier=None):
             if time.monotonic() > deadline:
                 raise TimeoutError("concurrent worker start barrier timed out")
             time.sleep(.005)
-    if action == "claim":
-        rec, disposition = store.claim(identity, payload["fingerprint"],
-                                       lease_owner=payload["owner"])
-        output = {
-            "disposition": disposition,
-            "status": rec.status.value,
-            "owner": rec.lease_owner,
-            "fingerprint": rec.request_fingerprint,
-            "retryCount": rec.retry_count,
-        }
-    elif action == "complete":
-        rec = store.complete(identity, payload["fingerprint"], 202,
-                             payload["response"])
-        output = {"status": rec.status.value,
-                  "response": rec.response_body,
-                  "httpStatus": rec.response_http_status}
-    elif action == "get":
-        rec = store.get(identity)
-        output = None if rec is None else {
-            "status": rec.status.value, "fingerprint": rec.request_fingerprint,
-            "response": rec.response_body, "httpStatus": rec.response_http_status,
-            "owner": rec.lease_owner, "retryCount": rec.retry_count}
+    try:
+        if action == "claim":
+            rec, disposition = store.claim(identity, payload["fingerprint"],
+                                           lease_owner=payload["owner"])
+            output = {
+                "disposition": disposition,
+                "status": rec.status.value,
+                "owner": rec.lease_owner,
+                "leaseToken": str(rec.lease_token) if rec.lease_token else None,
+                "fingerprint": rec.request_fingerprint,
+                "retryCount": rec.retry_count,
+            }
+        elif action == "complete":
+            rec = store.complete(
+                identity, payload["fingerprint"], uuid.UUID(payload["leaseToken"]),
+                202, payload["response"])
+            output = {"status": rec.status.value,
+                      "response": rec.response_body,
+                      "httpStatus": rec.response_http_status,
+                      "leaseToken": str(rec.lease_token) if rec.lease_token else None}
+        elif action == "fail":
+            rec = store.fail(
+                identity, payload["fingerprint"], uuid.UUID(payload["leaseToken"]),
+                retryable=payload.get("retryable", True),
+                failure_kind=payload.get("failureKind"),
+                failure_info=payload.get("failureInfo"))
+            output = {"status": rec.status.value,
+                      "failureKind": rec.failure_kind,
+                      "leaseToken": str(rec.lease_token) if rec.lease_token else None}
+        elif action == "get":
+            rec = store.get(identity)
+            output = None if rec is None else {
+                "status": rec.status.value, "fingerprint": rec.request_fingerprint,
+                "response": rec.response_body, "httpStatus": rec.response_http_status,
+                "owner": rec.lease_owner,
+                "leaseToken": str(rec.lease_token) if rec.lease_token else None,
+                "retryCount": rec.retry_count,
+                "failureKind": rec.failure_kind,
+            }
+    except LeaseOwnershipLostError as exc:
+        output = {"error": exc.code, "transition": exc.transition}
     else:
-        raise ValueError("unknown worker operation")
+        if action not in ("claim", "complete", "fail", "get"):
+            raise ValueError("unknown worker operation")
     print(json.dumps(output, sort_keys=True))
 
 
@@ -183,7 +210,8 @@ def run_process_evidence():
             raise AssertionError("independent process did not see winning lease")
         response = {"jobDbId": "JOB_M209", "original": run,
                     "nested": {"source": "durable-pg", "amount": "12.350"}}
-        complete = single("complete", {**same[0], "response": response})
+        complete = single("complete", {
+            **same[0], "leaseToken": winner["leaseToken"], "response": response})
         if complete != {"status": "completed", "response": response,
                         "httpStatus": 202}:
             raise AssertionError("completed response changed before process exit")
@@ -224,32 +252,122 @@ def run_process_evidence():
             if single("claim", p)["disposition"] != "acquired":
                 raise AssertionError(f"namespace member {i} did not isolate claim")
             output = {"identityIndex": i, "marker": run}
-            single("complete", {**p, "response": output})
+            single("complete", {
+                **p, "leaseToken": single("get", p)["leaseToken"], "response": output})
         for i, variant in enumerate(variations):
             found = single("get", make_payload(variant, f"same-content-{i}"))
             if found["response"] != {"identityIndex": i, "marker": run}:
                 raise AssertionError("cross-namespace response disclosure")
         scenarios.append("tenant-client-principal-operation-store-namespace")
 
-        # A worker process disappears while holding a short lease. Another
-        # process cannot take it until its expiry, then can reclaim.
+        # A worker process disappears while holding a short lease. A same-name
+        # replacement receives a new token; the stale process cannot complete
+        # or fail after takeover, and raw SQL readback remains unchanged.
         crash = new_identity(run, "crash")
-        claimed = single("claim", make_payload(crash, "recovery", owner="dead-process",
-                                                lease=2))
-        if claimed["disposition"] != "acquired":
-            raise AssertionError("initial lease acquisition failed")
+        same_owner = "reused-worker-name"
+        old_payload = make_payload(crash, "recovery", owner=same_owner, lease=2)
+        claimed = single("claim", old_payload)
+        if claimed["disposition"] != "acquired" or not claimed["leaseToken"]:
+            raise AssertionError("initial fenced lease acquisition failed")
         while_live = single("claim", make_payload(
-            crash, "recovery", owner="replacement-process", lease=2))
+            crash, "recovery", owner="replacement-waiter", lease=2))
         if while_live["disposition"] != "in_progress":
             raise AssertionError("live lease was incorrectly stolen")
         time.sleep(2.6)
-        reclaimed = single("claim", make_payload(
-            crash, "recovery", owner="replacement-process", lease=5))
+        replacement_payload = make_payload(
+            crash, "recovery", owner=same_owner, lease=5)
+        reclaimed = single("claim", replacement_payload)
         if (reclaimed["disposition"] != "acquired"
-                or reclaimed["owner"] != "replacement-process"
-                or reclaimed["retryCount"] < 1):
-            raise AssertionError("expired worker lease was not recovered")
-        scenarios.append("abandoned-worker-lease-expiry-recovery")
+                or reclaimed["owner"] != same_owner
+                or reclaimed["retryCount"] < 1
+                or reclaimed["leaseToken"] == claimed["leaseToken"]):
+            raise AssertionError("expired same-owner claim did not rotate token")
+
+        stale_complete = single("complete", {
+            **old_payload, "leaseToken": claimed["leaseToken"],
+            "response": {"stale": "completion"}})
+        stale_fail = single("fail", {
+            **old_payload, "leaseToken": claimed["leaseToken"],
+            "retryable": True, "failureKind": "stale-worker"})
+        if stale_complete.get("error") != "IDEMPOTENCY_LEASE_LOST":
+            raise AssertionError("stale completion was not rejected structurally")
+        if stale_fail.get("error") != "IDEMPOTENCY_LEASE_LOST":
+            raise AssertionError("stale failure was not rejected structurally")
+
+        # Independent raw SQL inspection after both stale attempts.
+        with psycopg.connect(os.environ[DSN_ENV]) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT status, lease_owner, lease_token, response_body, "
+                    "failure_kind, failure_info, retry_count "
+                    "FROM genx_idempotency_records WHERE tenant_id=%s AND client_id=%s "
+                    "AND principal_id=%s AND operation_id=%s AND idempotency_key=%s",
+                    _identity_tuple(crash),
+                )
+                fenced_row = cur.fetchone()
+        if (fenced_row is None or fenced_row[0] != "in_progress"
+                or fenced_row[1] != same_owner
+                or str(fenced_row[2]) != reclaimed["leaseToken"]
+                or fenced_row[3] is not None or fenced_row[4] is not None
+                or fenced_row[5] is not None):
+            raise AssertionError("stale worker mutated replacement's durable row")
+
+        accepted = single("complete", {
+            **replacement_payload, "leaseToken": reclaimed["leaseToken"],
+            "response": {"accepted": "replacement"}})
+        if accepted.get("status") != "completed":
+            raise AssertionError("replacement token could not complete")
+        duplicate = single("complete", {
+            **replacement_payload, "leaseToken": reclaimed["leaseToken"],
+            "response": {"duplicate": True}})
+        post_complete_fail = single("fail", {
+            **replacement_payload, "leaseToken": reclaimed["leaseToken"],
+            "retryable": True, "failureKind": "after-complete"})
+        forged = single("complete", {
+            **replacement_payload, "leaseToken": str(uuid.uuid4()),
+            "response": {"forged": True}})
+        if any(x.get("error") != "IDEMPOTENCY_LEASE_LOST"
+               for x in (duplicate, post_complete_fail, forged)):
+            raise AssertionError("duplicate, post-completion or forged token was accepted")
+        final = single("get", old_payload)
+        if (final["status"] != "completed"
+                or final["response"] != {"accepted": "replacement"}
+                or final["failureKind"] is not None
+                or final["leaseToken"] is not None):
+            raise AssertionError("stale attempts changed final accepted response")
+        scenarios.append("same-owner-stale-complete-fail-forged-token-and-raw-readback")
+
+        # Strict expiry-before-takeover: an expired token is rejected even
+        # when no replacement has yet acquired the row.
+        expiry = new_identity(run, "expiry")
+        expiry_payload = make_payload(expiry, "expiry-fp", owner="expiry-owner", lease=2)
+        expired_claim = single("claim", expiry_payload)
+        if expired_claim["disposition"] != "acquired":
+            raise AssertionError("pre-takeover claim failed")
+        time.sleep(2.6)
+        expired_complete = single("complete", {
+            **expiry_payload, "leaseToken": expired_claim["leaseToken"],
+            "response": {"late": True}})
+        if expired_complete.get("error") != "IDEMPOTENCY_LEASE_LOST":
+            raise AssertionError("expired token completed before takeover")
+        before_takeover = single("get", expiry_payload)
+        if (before_takeover["status"] != "in_progress"
+                or before_takeover["leaseToken"] != expired_claim["leaseToken"]
+                or before_takeover["response"] is not None):
+            raise AssertionError("expiry rejection mutated the active row")
+        expiry_replacement_payload = make_payload(
+            expiry, "expiry-fp", owner="expiry-replacement", lease=5)
+        expiry_replacement = single("claim", expiry_replacement_payload)
+        if (expiry_replacement["disposition"] != "acquired"
+                or expiry_replacement["leaseToken"] == expired_claim["leaseToken"]):
+            raise AssertionError("expired claim was not fenced on takeover")
+        expiry_completed = single("complete", {
+            **expiry_replacement_payload,
+            "leaseToken": expiry_replacement["leaseToken"],
+            "response": {"accepted": "after-expiry"}})
+        if expiry_completed.get("status") != "completed":
+            raise AssertionError("replacement failed after strict expiry")
+        scenarios.append("strict-expiry-before-takeover-and-recovery")
 
         # Independently inspect database evidence, not only client results.
         with psycopg.connect(os.environ[DSN_ENV]) as conn:
@@ -261,7 +379,8 @@ def run_process_evidence():
                     (f"m209-{run}-%",))
                 result = dict(cur.fetchall())
         expect = {f"m209-{run}-{key}": count for key, count in [
-            ("same", 1), ("conflict", 1), ("boundary", 5), ("crash", 1)]}
+            ("same", 1), ("conflict", 1), ("boundary", 5), ("crash", 1),
+            ("expiry", 1)]}
         if result != expect:
             raise AssertionError(f"database namespace counts changed: {result}")
         scenarios.append("independent-persistent-row-count")
@@ -283,7 +402,7 @@ def run_process_evidence():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--worker", choices=("claim", "complete", "get"),
+    parser.add_argument("--worker", choices=("claim", "complete", "fail", "get"),
                         help="internal independent-process client mode")
     parser.add_argument("--barrier", help="internal concurrent release file")
     parser.add_argument("--disposable-db", action="store_true",
